@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vencimientos</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Vencimientos</h1>
+    <div class="topbar-actions">
+      <button type="button" id="btn-exportar" class="btn btn-ghost">Exportar</button>
+      <label class="btn btn-ghost">
+        Importar
+        <input type="file" id="input-importar" accept="application/json" hidden>
+      </label>
+      <button type="button" id="btn-nuevo" class="btn btn-primary">+ Nuevo</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="resumen" aria-label="Resumen">
+      <div class="tarjeta tarjeta-vencido">
+        <span class="tarjeta-titulo">Vencidos</span>
+        <span class="tarjeta-numero" id="res-vencidos">0</span>
+        <span class="tarjeta-monto" id="res-vencidos-monto"></span>
+      </div>
+      <div class="tarjeta tarjeta-proximo">
+        <span class="tarjeta-titulo">Próximos 7 días</span>
+        <span class="tarjeta-numero" id="res-proximos">0</span>
+        <span class="tarjeta-monto" id="res-proximos-monto"></span>
+      </div>
+      <div class="tarjeta tarjeta-pendiente">
+        <span class="tarjeta-titulo">Pendientes</span>
+        <span class="tarjeta-numero" id="res-pendientes">0</span>
+        <span class="tarjeta-monto" id="res-pendientes-monto"></span>
+      </div>
+      <div class="tarjeta tarjeta-pagado">
+        <span class="tarjeta-titulo">Pagados</span>
+        <span class="tarjeta-numero" id="res-pagados">0</span>
+        <span class="tarjeta-monto" id="res-pagados-monto"></span>
+      </div>
+    </section>
+
+    <section class="filtros" aria-label="Filtros">
+      <input type="search" id="filtro-texto" placeholder="Buscar…">
+      <select id="filtro-estado">
+        <option value="activos">Sin pagar</option>
+        <option value="todos">Todos</option>
+        <option value="vencido">Vencidos</option>
+        <option value="proximo">Próximos 7 días</option>
+        <option value="pendiente">Pendientes</option>
+        <option value="pagado">Pagados</option>
+      </select>
+      <select id="filtro-categoria">
+        <option value="">Todas las categorías</option>
+      </select>
+    </section>
+
+    <section aria-label="Listado">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Descripción</th>
+            <th>Categoría</th>
+            <th class="num">Monto</th>
+            <th>Estado</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="lista"></tbody>
+      </table>
+      <p id="vacio" class="vacio" hidden>No hay vencimientos para mostrar.</p>
+    </section>
+  </main>
+
+  <dialog id="dialogo">
+    <form id="formulario" method="dialog">
+      <h2 id="dialogo-titulo">Nuevo vencimiento</h2>
+      <input type="hidden" id="campo-id">
+      <label>Descripción
+        <input type="text" id="campo-descripcion" required maxlength="120">
+      </label>
+      <div class="fila">
+        <label>Fecha de vencimiento
+          <input type="date" id="campo-fecha" required>
+        </label>
+        <label>Monto
+          <input type="number" id="campo-monto" min="0" step="0.01" placeholder="0,00">
+        </label>
+      </div>
+      <div class="fila">
+        <label>Categoría
+          <input type="text" id="campo-categoria" list="lista-categorias" maxlength="40" placeholder="Ej: Impuestos">
+          <datalist id="lista-categorias"></datalist>
+        </label>
+        <label>Se repite
+          <select id="campo-repeticion">
+            <option value="">No</option>
+            <option value="mensual">Mensual</option>
+            <option value="bimestral">Bimestral</option>
+            <option value="trimestral">Trimestral</option>
+            <option value="semestral">Semestral</option>
+            <option value="anual">Anual</option>
+          </select>
+        </label>
+      </div>
+      <label>Notas
+        <textarea id="campo-notas" rows="2" maxlength="500"></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="campo-pagado"> Pagado
+      </label>
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-cancelar" class="btn btn-ghost">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="pie">
+    Los datos se guardan solo en este navegador. Usá <strong>Exportar</strong> para tener una copia.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
