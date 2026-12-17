@@ -52,6 +52,7 @@ body {
   border-bottom: 1px solid var(--borde);
 }
 .topbar h1 { margin: 0; font-size: 1.4rem; }
+.subtitulo { margin: 2px 0 0; color: var(--suave); font-size: 0.9rem; }
 .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 24px; }
@@ -127,6 +128,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primario); 
 .tabla .notas { display: block; color: var(--suave); font-size: 0.85rem; }
 .tabla .repite { color: var(--suave); font-size: 0.8rem; }
 .fila-pagado td { opacity: 0.6; }
+.tabla .tipo { white-space: nowrap; }
 
 .estado {
   display: inline-block;
@@ -157,6 +159,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 #formulario label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 #formulario label.check { flex-direction: row; align-items: center; gap: 8px; }
 #formulario label.check input { width: auto; }
+.con-sufijo { display: flex; align-items: center; gap: 8px; }
+.con-sufijo input { width: 6em; }
+.con-sufijo span { white-space: nowrap; color: var(--suave); }
+.aviso-privacidad { margin: 0; color: var(--suave); font-size: 0.8rem; }
 .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .dialogo-acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 

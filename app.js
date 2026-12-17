@@ -1,22 +1,85 @@
 'use strict';
 
 const CLAVE = 'vencimientos.v1';
-const DIAS_PROXIMO = 7;
-const MESES_REPETICION = { mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
-const ETIQUETA_ESTADO = { vencido: 'Vencido', hoy: 'Vence hoy', proximo: 'Próximo', pendiente: 'Pendiente', pagado: 'Pagado' };
+
+// Cada tipo define qué se hace al resolverlo y con cuántos días de anticipación avisar.
+const TIPOS = {
+  factura:     { nombre: 'Factura / servicio', icono: '🧾', accion: 'pago',       aviso: 7 },
+  tarjeta:     { nombre: 'Tarjeta de crédito', icono: '💳', accion: 'pago',       aviso: 7 },
+  impuesto:    { nombre: 'Impuesto',           icono: '🏛️', accion: 'pago',       aviso: 7 },
+  suscripcion: { nombre: 'Suscripción',        icono: '🔁', accion: 'pago',       aviso: 7 },
+  seguro:      { nombre: 'Seguro',             icono: '🛡️', accion: 'pago',       aviso: 15 },
+  documento:   { nombre: 'Documento',          icono: '🪪', accion: 'renovacion', aviso: 60 },
+  licencia:    { nombre: 'Licencia',           icono: '🚗', accion: 'renovacion', aviso: 60 },
+  otro:        { nombre: 'Otro',               icono: '📌', accion: 'tarea',      aviso: 7 },
+};
+const TIPO_DEFECTO = 'factura';
+
+const ACCIONES = {
+  pago:       { boton: '✓ Pagar',   hecho: 'Pagado',   titulo: 'Marcar como pagado' },
+  renovacion: { boton: '✓ Renovar', hecho: 'Renovado', titulo: 'Cargar la nueva fecha de vencimiento' },
+  tarea:      { boton: '✓ Hecho',   hecho: 'Hecho',    titulo: 'Marcar como hecho' },
+};
+
+const REPETICIONES = {
+  mensual:    { meses: 1,   nombre: 'mensual' },
+  bimestral:  { meses: 2,   nombre: 'bimestral' },
+  trimestral: { meses: 3,   nombre: 'trimestral' },
+  semestral:  { meses: 6,   nombre: 'semestral' },
+  anual:      { meses: 12,  nombre: 'anual' },
+  cada2:      { meses: 24,  nombre: 'cada 2 años' },
+  cada3:      { meses: 36,  nombre: 'cada 3 años' },
+  cada5:      { meses: 60,  nombre: 'cada 5 años' },
+  cada10:     { meses: 120, nombre: 'cada 10 años' },
+};
+
+const ETIQUETA_ESTADO = { vencido: 'Vencido', hoy: 'Vence hoy', proximo: 'Por vencer', pendiente: 'Pendiente' };
 
 const $ = (sel) => document.querySelector(sel);
 const formatoMoneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 const formatoFecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 let items = cargar();
+let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
 
 // ---------- Datos ----------
+
+function tipoDe(item) {
+  return TIPOS[item.tipo] || TIPOS[TIPO_DEFECTO];
+}
+
+function accionDe(item) {
+  return ACCIONES[tipoDe(item).accion];
+}
+
+function avisoDe(item) {
+  return Number.isInteger(item.aviso) && item.aviso >= 0 ? item.aviso : tipoDe(item).aviso;
+}
+
+// Deja un registro con todos sus campos válidos (sirve para datos viejos e importados).
+function normalizar(d) {
+  if (!d || typeof d.descripcion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return null;
+  const tipo = TIPOS[d.tipo] ? d.tipo : TIPO_DEFECTO;
+  const aviso = Number(d.aviso);
+  return {
+    id: typeof d.id === 'string' ? d.id : nuevoId(),
+    tipo,
+    descripcion: d.descripcion,
+    fecha: d.fecha,
+    monto: d.monto == null || d.monto === '' || Number.isNaN(Number(d.monto)) ? null : Number(d.monto),
+    categoria: typeof d.categoria === 'string' ? d.categoria : '',
+    repeticion: REPETICIONES[d.repeticion] ? d.repeticion : '',
+    aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
+    notas: typeof d.notas === 'string' ? d.notas : '',
+    pagado: !!d.pagado,
+    siguienteCreado: !!d.siguienteCreado,
+  };
+}
 
 function cargar() {
   try {
     const datos = JSON.parse(localStorage.getItem(CLAVE));
-    return Array.isArray(datos) ? datos : [];
+    return Array.isArray(datos) ? datos.map(normalizar).filter(Boolean) : [];
   } catch {
     return [];
   }
@@ -33,8 +96,7 @@ function nuevoId() {
 // ---------- Fechas ----------
 
 function hoyISO() {
-  const d = new Date();
-  return aISO(d);
+  return aISO(new Date());
 }
 
 function aISO(d) {
@@ -67,8 +129,12 @@ function estadoDe(item) {
   const dias = diasHasta(item.fecha);
   if (dias < 0) return 'vencido';
   if (dias === 0) return 'hoy';
-  if (dias <= DIAS_PROXIMO) return 'proximo';
+  if (dias <= avisoDe(item)) return 'proximo';
   return 'pendiente';
+}
+
+function etiquetaEstado(item, estado) {
+  return estado === 'pagado' ? accionDe(item).hecho : ETIQUETA_ESTADO[estado];
 }
 
 function textoDias(item) {
@@ -113,7 +179,7 @@ function renderCategorias() {
   const cats = categorias();
   const select = $('#filtro-categoria');
   const actual = select.value;
-  select.replaceChildren(new Option('Todas las categorías', ''), ...cats.map((c) => new Option(c, c)));
+  select.replaceChildren(new Option('Todos los grupos', ''), ...cats.map((c) => new Option(c, c)));
   select.value = cats.includes(actual) ? actual : '';
   $('#lista-categorias').replaceChildren(...cats.map((c) => new Option(c)));
 }
@@ -121,6 +187,7 @@ function renderCategorias() {
 function filtrados() {
   const texto = $('#filtro-texto').value.trim().toLowerCase();
   const estado = $('#filtro-estado').value;
+  const tipo = $('#filtro-tipo').value;
   const categoria = $('#filtro-categoria').value;
 
   return items
@@ -129,9 +196,10 @@ function filtrados() {
       if (estado === 'activos' && e === 'pagado') return false;
       if (estado === 'proximo' && e !== 'proximo' && e !== 'hoy') return false;
       if (!['todos', 'activos', 'proximo'].includes(estado) && e !== estado) return false;
+      if (tipo && it.tipo !== tipo) return false;
       if (categoria && it.categoria !== categoria) return false;
       if (texto) {
-        const enTexto = `${it.descripcion} ${it.categoria || ''} ${it.notas || ''}`.toLowerCase();
+        const enTexto = `${it.descripcion} ${tipoDe(it).nombre} ${it.categoria || ''} ${it.notas || ''}`.toLowerCase();
         if (!enTexto.includes(texto)) return false;
       }
       return true;
@@ -166,6 +234,8 @@ function renderLista() {
 
   for (const it of lista) {
     const e = estadoDe(it);
+    const tipo = tipoDe(it);
+    const accion = accionDe(it);
     const tr = document.createElement('tr');
     if (it.pagado) tr.className = 'fila-pagado';
 
@@ -184,7 +254,7 @@ function renderLista() {
     if (it.repeticion) {
       const r = document.createElement('span');
       r.className = 'repite';
-      r.textContent = ` ↻ ${it.repeticion}`;
+      r.textContent = ` ↻ ${REPETICIONES[it.repeticion].nombre}`;
       desc.append(r);
     }
     if (it.notas) {
@@ -194,15 +264,25 @@ function renderLista() {
       desc.append(n);
     }
 
+    const tipoCelda = document.createElement('div');
+    tipoCelda.className = 'tipo';
+    tipoCelda.textContent = `${tipo.icono} ${tipo.nombre}`;
+    if (it.categoria) {
+      const g = document.createElement('span');
+      g.className = 'notas';
+      g.textContent = it.categoria;
+      tipoCelda.append(g);
+    }
+
     const badge = document.createElement('span');
     badge.className = `estado estado-${e === 'hoy' ? 'vencido' : e}`;
-    badge.textContent = ETIQUETA_ESTADO[e];
+    badge.textContent = etiquetaEstado(it, e);
 
     const acciones = document.createElement('div');
     acciones.append(
       it.pagado
-        ? boton('Desmarcar', 'despagar', it.id, 'Marcar como no pagado')
-        : boton('✓ Pagar', 'pagar', it.id, 'Marcar como pagado'),
+        ? boton('Desmarcar', 'despagar', it.id, `Volver a dejarlo sin ${accion.hecho.toLowerCase()}`)
+        : boton(accion.boton, 'resolver', it.id, accion.titulo),
       boton('Editar', 'editar', it.id),
       boton('Borrar', 'borrar', it.id),
     );
@@ -210,7 +290,7 @@ function renderLista() {
     tr.append(
       celda(fecha),
       celda(desc),
-      celda(it.categoria || '—'),
+      celda(tipoCelda),
       celda(it.monto ? formatoMoneda.format(it.monto) : '—', 'num'),
       celda(badge),
       celda(acciones, 'acciones'),
@@ -219,31 +299,55 @@ function renderLista() {
   }
 }
 
-// ---------- Acciones ----------
+// ---------- Formulario ----------
 
-function abrirFormulario(item) {
-  $('#dialogo-titulo').textContent = item ? 'Editar vencimiento' : 'Nuevo vencimiento';
+function abrirFormulario(item, { titulo, renovarDe } = {}) {
+  renovandoId = renovarDe || null;
+  $('#dialogo-titulo').textContent = titulo || (item?.id ? 'Editar vencimiento' : 'Nuevo vencimiento');
   $('#campo-id').value = item?.id || '';
+  $('#campo-tipo').value = item?.tipo || TIPO_DEFECTO;
   $('#campo-descripcion').value = item?.descripcion || '';
   $('#campo-fecha').value = item?.fecha || hoyISO();
   $('#campo-monto').value = item?.monto ?? '';
   $('#campo-categoria').value = item?.categoria || '';
   $('#campo-repeticion').value = item?.repeticion || '';
+  $('#campo-aviso').value = item ? avisoDe(item) : TIPOS[TIPO_DEFECTO].aviso;
   $('#campo-notas').value = item?.notas || '';
   $('#campo-pagado').checked = !!item?.pagado;
+  actualizarFormularioSegunTipo();
   $('#dialogo').showModal();
   $('#campo-descripcion').focus();
+}
+
+// Ajusta los textos del formulario según el tipo elegido.
+function actualizarFormularioSegunTipo() {
+  const tipo = TIPOS[$('#campo-tipo').value] || TIPOS[TIPO_DEFECTO];
+  $('#texto-pagado').textContent = ACCIONES[tipo.accion].hecho;
+  $('#campo-descripcion').placeholder = {
+    factura: 'Ej: Luz – Edenor',
+    tarjeta: 'Ej: Visa Banco Nación (terminada en 1234)',
+    impuesto: 'Ej: Patente del auto',
+    suscripcion: 'Ej: Netflix',
+    seguro: 'Ej: Seguro del auto',
+    documento: 'Ej: DNI, pasaporte',
+    licencia: 'Ej: Licencia de conducir',
+    otro: 'Ej: Service del auto',
+  }[$('#campo-tipo').value] || '';
 }
 
 function guardarFormulario() {
   const id = $('#campo-id').value;
   const monto = $('#campo-monto').value;
+  const aviso = parseInt($('#campo-aviso').value, 10);
+  const tipo = $('#campo-tipo').value;
   const datos = {
+    tipo: TIPOS[tipo] ? tipo : TIPO_DEFECTO,
     descripcion: $('#campo-descripcion').value.trim(),
     fecha: $('#campo-fecha').value,
     monto: monto === '' ? null : Number(monto),
     categoria: $('#campo-categoria').value.trim(),
     repeticion: $('#campo-repeticion').value,
+    aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
     notas: $('#campo-notas').value.trim(),
     pagado: $('#campo-pagado').checked,
   };
@@ -255,28 +359,49 @@ function guardarFormulario() {
     Object.assign(it, datos);
     if (!yaEstabaPagado && datos.pagado) crearSiguiente(it);
   } else {
-    const it = { id: nuevoId(), ...datos };
+    const it = { id: nuevoId(), ...datos, siguienteCreado: false };
     items.push(it);
-    if (datos.pagado) crearSiguiente(it);
+    if (renovandoId) {
+      // El vencimiento anterior queda como renovado y ya tiene su reemplazo.
+      const anterior = items.find((x) => x.id === renovandoId);
+      if (anterior) {
+        anterior.pagado = true;
+        anterior.siguienteCreado = true;
+      }
+    } else if (datos.pagado) {
+      crearSiguiente(it);
+    }
   }
+  renovandoId = null;
   guardar();
   render();
 }
 
 // Al pagar un vencimiento que se repite, se crea el próximo automáticamente.
 function crearSiguiente(item) {
-  const meses = MESES_REPETICION[item.repeticion];
-  if (!meses || item.siguienteCreado) return;
-  const fecha = sumarMeses(item.fecha, meses);
+  const rep = REPETICIONES[item.repeticion];
+  if (!rep || item.siguienteCreado) return;
+  const fecha = sumarMeses(item.fecha, rep.meses);
   items.push({ ...item, id: nuevoId(), fecha, pagado: false, siguienteCreado: false });
   item.siguienteCreado = true;
 }
+
+// ---------- Acciones ----------
 
 function accionLista(accion, id) {
   const it = items.find((x) => x.id === id);
   if (!it) return;
   if (accion === 'editar') return abrirFormulario(it);
-  if (accion === 'pagar') {
+  if (accion === 'resolver') {
+    if (tipoDe(it).accion === 'renovacion') {
+      // Un documento renovado tiene una fecha nueva que hay que cargar: se propone una.
+      const rep = REPETICIONES[it.repeticion];
+      const sugerida = rep ? sumarMeses(it.fecha, rep.meses) : '';
+      return abrirFormulario(
+        { ...it, id: '', fecha: sugerida, pagado: false },
+        { titulo: `Renovar: ${it.descripcion}`, renovarDe: it.id },
+      );
+    }
     it.pagado = true;
     crearSiguiente(it);
   } else if (accion === 'despagar') {
@@ -304,19 +429,7 @@ function importar(archivo) {
     try {
       const datos = JSON.parse(lector.result);
       if (!Array.isArray(datos)) throw new Error('formato');
-      const validos = datos
-        .filter((d) => d && typeof d.descripcion === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha))
-        .map((d) => ({
-          id: typeof d.id === 'string' ? d.id : nuevoId(),
-          descripcion: d.descripcion,
-          fecha: d.fecha,
-          monto: d.monto == null || d.monto === '' ? null : Number(d.monto),
-          categoria: typeof d.categoria === 'string' ? d.categoria : '',
-          repeticion: MESES_REPETICION[d.repeticion] ? d.repeticion : '',
-          notas: typeof d.notas === 'string' ? d.notas : '',
-          pagado: !!d.pagado,
-          siguienteCreado: !!d.siguienteCreado,
-        }));
+      const validos = datos.map(normalizar).filter(Boolean);
       const reemplazar = items.length === 0 ||
         confirm(`Se encontraron ${validos.length} vencimientos.\n\nAceptar: reemplazar los actuales.\nCancelar: agregarlos a los actuales.`);
       if (reemplazar) {
@@ -334,17 +447,38 @@ function importar(archivo) {
   lector.readAsText(archivo);
 }
 
-// ---------- Eventos ----------
+// ---------- Inicio ----------
+
+function llenarSelects() {
+  const opcionesTipo = Object.entries(TIPOS).map(([k, t]) => new Option(`${t.icono} ${t.nombre}`, k));
+  $('#campo-tipo').replaceChildren(...opcionesTipo);
+  $('#filtro-tipo').replaceChildren(
+    new Option('Todos los tipos', ''),
+    ...opcionesTipo.map((o) => o.cloneNode(true)),
+  );
+  $('#campo-repeticion').replaceChildren(
+    new Option('No', ''),
+    ...Object.entries(REPETICIONES).map(([k, r]) => new Option(r.nombre[0].toUpperCase() + r.nombre.slice(1), k)),
+  );
+}
+
+llenarSelects();
 
 $('#btn-nuevo').addEventListener('click', () => abrirFormulario(null));
-$('#btn-cancelar').addEventListener('click', () => $('#dialogo').close());
+$('#btn-cancelar').addEventListener('click', () => { renovandoId = null; $('#dialogo').close(); });
+$('#dialogo').addEventListener('cancel', () => { renovandoId = null; });
 $('#formulario').addEventListener('submit', guardarFormulario);
+$('#campo-tipo').addEventListener('change', () => {
+  $('#campo-aviso').value = TIPOS[$('#campo-tipo').value].aviso;
+  actualizarFormularioSegunTipo();
+});
 $('#lista').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-accion]');
   if (b) accionLista(b.dataset.accion, b.dataset.id);
 });
 $('#filtro-texto').addEventListener('input', renderLista);
 $('#filtro-estado').addEventListener('change', renderLista);
+$('#filtro-tipo').addEventListener('change', renderLista);
 $('#filtro-categoria').addEventListener('change', renderLista);
 $('#btn-exportar').addEventListener('click', exportar);
 $('#input-importar').addEventListener('change', (ev) => {

@@ -1,16 +1,21 @@
 # Vencimientos
 
-App web simple para controlar vencimientos: facturas, impuestos, servicios y documentos.
+App web simple para controlar vencimientos: facturas, tarjetas de crédito, impuestos, suscripciones, seguros, documentos, licencias y más.
 
 Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así que funciona en **GitHub Pages**. También funciona en XAMPP o abriendo `index.html` directamente.
 
 ## Funciones
 
-- Alta, edición y borrado de vencimientos: descripción, fecha, monto, categoría y notas.
-- Estados automáticos: **Vencido**, **Vence hoy**, **Próximo** (7 días o menos), **Pendiente** y **Pagado**.
+- Alta, edición y borrado de vencimientos: tipo, descripción, fecha, monto (opcional), grupo y notas.
+- Tipos: factura o servicio, tarjeta de crédito, impuesto, suscripción, seguro, documento, licencia y otro.
+  - Los pagos se marcan con **✓ Pagar**.
+  - Los documentos y las licencias se marcan con **✓ Renovar**, que pide la nueva fecha de vencimiento.
+- Aviso configurable por vencimiento: cuántos días antes pasa a **Por vencer** (por defecto 7 para pagos, 15 para seguros y 60 para documentos y licencias).
+- Estados automáticos: **Vencido**, **Vence hoy**, **Por vencer**, **Pendiente** y **Pagado / Renovado / Hecho**.
 - Resumen con la cantidad y el total de cada estado.
-- Búsqueda y filtros por estado y por categoría.
-- Vencimientos que se repiten (mensual, bimestral, trimestral, semestral o anual): al marcar uno como pagado se crea el siguiente.
+- Búsqueda y filtros por estado, tipo y grupo.
+- Vencimientos que se repiten (mensual, bimestral, trimestral, semestral, anual o cada 2, 3, 5 o 10 años): al marcar uno como pagado se crea el siguiente.
+- Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
 - Exportar e importar los datos en JSON.
 - Modo oscuro automático y diseño adaptado al celular.
 
