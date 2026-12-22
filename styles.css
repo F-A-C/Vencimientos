@@ -131,6 +131,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primario); 
 .tabla .acciones { white-space: nowrap; text-align: right; }
 .tabla .notas { display: block; color: var(--suave); font-size: 0.85rem; }
 .tabla .repite { color: var(--suave); font-size: 0.8rem; }
+.tabla .fecha-pago { display: block; margin-top: 2px; white-space: nowrap; }
 .fila-pagado td { opacity: 0.6; }
 .tabla .tipo { white-space: nowrap; }
 
