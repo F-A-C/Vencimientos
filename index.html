@@ -296,7 +296,9 @@
       <p id="cuenta-mensaje" class="copia-mensaje" role="status" hidden></p>
 
       <form id="cuenta-entrar" class="formulario cuenta-form">
-        <p class="ayuda">Con una cuenta ves los mismos vencimientos en el celular, la tablet y la computadora. Se guardan en internet, en Firebase de Google, y se entra solo con tu contraseña.</p>
+        <p class="ayuda">Con una cuenta ves los mismos vencimientos en el celular, la tablet y la computadora. Se guardan en internet, en Firebase de Google, y solo se ven entrando con tu cuenta.</p>
+        <button type="button" id="btn-google" class="btn btn-primary">Continuar con Google</button>
+        <p class="cuenta-separador">o con correo y contraseña</p>
         <label>Correo
           <input type="email" id="cuenta-correo" autocomplete="username" required>
         </label>
@@ -304,7 +306,7 @@
           <input type="password" id="cuenta-clave" autocomplete="current-password" required>
         </label>
         <div class="cuenta-botones">
-          <button type="submit" class="btn btn-primary">Entrar</button>
+          <button type="submit" class="btn">Entrar</button>
           <button type="button" id="btn-crear-cuenta" class="btn">Crear cuenta</button>
           <button type="button" id="btn-olvide" class="btn btn-ghost">Olvidé mi contraseña</button>
         </div>

@@ -47,7 +47,7 @@ En el `localStorage` del navegador. Eso significa que:
 Es opcional: sin `firebase-config.js` configurado, la app no ofrece cuentas y todo queda en el navegador.
 
 1. En https://console.firebase.google.com creá un proyecto.
-2. En **Authentication**, habilitá **Correo electrónico/contraseña**.
+2. En **Authentication**, habilitá **Google** y, si querés, **Correo electrónico/contraseña**. En **Configuración > Dominios autorizados**, agregá los dominios donde se usa la app (por ejemplo `f-a-c.github.io` y `localhost`).
 3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`.
 4. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
 

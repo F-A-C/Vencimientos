@@ -19,9 +19,13 @@ const ERRORES_CUENTA = {
   'auth/weak-password': 'La contraseña es muy corta: usá 8 caracteres o más.',
   'auth/password-does-not-meet-requirements': 'La contraseña no cumple los requisitos: probá una más larga.',
   'auth/too-many-requests': 'Hubo demasiados intentos. Esperá unos minutos y probá de nuevo.',
+  'auth/popup-blocked': 'El navegador bloqueó la ventana de Google. Permití las ventanas emergentes y probá de nuevo.',
+  'auth/popup-closed-by-user': 'Se cerró la ventana de Google sin terminar.',
+  'auth/cancelled-popup-request': 'Se cerró la ventana de Google sin terminar.',
+  'auth/unauthorized-domain': 'Falta autorizar esta dirección en Firebase (Authentication > Configuración > Dominios autorizados).',
   'auth/network-request-failed': 'No hay conexión a internet.',
   'auth/admin-restricted-operation': 'No se pueden crear cuentas nuevas en esta app.',
-  'auth/operation-not-allowed': 'No se pueden crear cuentas nuevas en esta app.',
+  'auth/operation-not-allowed': 'Esta forma de entrar no está habilitada.',
 };
 
 let fb = null; // funciones de Firebase, una vez cargadas
@@ -85,7 +89,7 @@ async function sincronizar() {
   try {
     // Una sola pestaña por vez.
     await navigator.locks.request('vencimientos-sync', combinarConLaCuenta);
-    ponerEstado(`Sincronizado a las ${new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}.`);
+    ponerEstado(`Sincronizado a las ${new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}.`);
   } catch (error) {
     errorSync(error);
   } finally {
@@ -225,7 +229,7 @@ async function cerrarSesion() {
 async function entrar(accion) {
   const correo = $('#cuenta-correo').value.trim();
   const clave = $('#cuenta-clave').value;
-  if (!correo || (accion !== 'olvide' && !clave)) {
+  if (accion !== 'google' && (!correo || (accion !== 'olvide' && !clave))) {
     mensajeCuenta(accion === 'olvide' ? 'Escribí tu correo y volvé a tocar “Olvidé mi contraseña”.' : 'Completá el correo y la contraseña.', true);
     return;
   }
@@ -243,7 +247,11 @@ async function entrar(accion) {
       mensajeCuenta('Si hay una cuenta con ese correo, te llega un mensaje para cambiar la contraseña. Revisá también el correo no deseado.');
       return;
     }
-    await (accion === 'crear' ? fb.createUserWithEmailAndPassword : fb.signInWithEmailAndPassword)(fb.auth, correo, clave);
+    if (accion === 'google') {
+      const google = new fb.GoogleAuthProvider();
+      google.setCustomParameters({ prompt: 'select_account' });
+      await fb.signInWithPopup(fb.auth, google);
+    } else await (accion === 'crear' ? fb.createUserWithEmailAndPassword : fb.signInWithEmailAndPassword)(fb.auth, correo, clave);
     $('#cuenta-clave').value = '';
     mensajeCuenta('');
   } catch (error) {
@@ -305,6 +313,8 @@ if (FIREBASE_CONFIG) {
     $('#cuenta-borrar').checked = false;
     renderCuenta();
     $('#dialogo-cuenta').showModal();
+    // Se carga antes de tocar “Continuar con Google”: si no, el navegador puede bloquear la ventana.
+    cargarFirebase().catch(() => {});
   });
   $('#btn-cerrar-cuenta').addEventListener('click', () => $('#dialogo-cuenta').close());
   $('#cuenta-entrar').addEventListener('submit', (ev) => {
@@ -312,6 +322,7 @@ if (FIREBASE_CONFIG) {
     entrar('entrar');
   });
   $('#btn-crear-cuenta').addEventListener('click', () => entrar('crear'));
+  $('#btn-google').addEventListener('click', () => entrar('google'));
   $('#btn-olvide').addEventListener('click', () => entrar('olvide'));
   $('#btn-cuenta-juntar').addEventListener('click', () => elegirPrimeraVez('juntar').catch(errorSync));
   $('#btn-cuenta-remoto').addEventListener('click', () => elegirPrimeraVez('cuenta').catch(errorSync));
