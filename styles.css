@@ -130,6 +130,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primario); 
 .tabla tr:last-child td { border-bottom: none; }
 .tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tabla .acciones { white-space: nowrap; text-align: right; }
+.tabla .acciones > div { display: flex; justify-content: flex-end; gap: 4px; }
 .tabla .notas { display: block; color: var(--suave); font-size: 0.85rem; }
 .tabla .repite { color: var(--suave); font-size: 0.8rem; }
 .tabla .fecha-pago { display: block; margin-top: 2px; white-space: nowrap; }
@@ -160,13 +161,15 @@ dialog {
   color: var(--texto);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
-#formulario { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
-#formulario h2 { margin: 0 0 4px; font-size: 1.2rem; }
-#formulario label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
-#formulario label.check { flex-direction: row; align-items: center; gap: 8px; }
-#formulario label.check input { width: auto; }
+.formulario { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.formulario h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.formulario label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.formulario label.check { flex-direction: row; align-items: center; gap: 8px; }
+.formulario label.check input { width: auto; }
 .con-sufijo { display: flex; align-items: center; gap: 8px; }
 .con-sufijo input { width: 6em; }
+.con-sufijo #campo-monto { flex: 1; min-width: 0; }
+.con-sufijo select { width: auto; }
 .con-sufijo span { white-space: nowrap; color: var(--suave); }
 .aviso-privacidad { margin: 0; color: var(--suave); font-size: 0.8rem; }
 .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -281,6 +284,32 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .tabla-ancha td:last-child, .tabla-ancha tfoot td { font-weight: 600; }
 .tabla-ancha tfoot th, .tabla-ancha tfoot td { border-bottom: none; }
 
+.linea-presupuesto { position: absolute; z-index: 1; left: 0; right: 0; border-top: 1.5px dashed var(--suave); pointer-events: none; }
+.leyenda { flex-wrap: wrap; }
+.leyenda b { font-weight: 400; }
+.leyenda .clave-presupuesto { width: 20px; height: 0; border-top: 1.5px dashed var(--suave); border-radius: 0; }
+#form-presupuesto { margin-top: 12px; }
+.presupuesto-fila { display: flex; gap: 8px; max-width: 360px; margin-top: 8px; }
+#btn-excel { margin-top: 12px; }
+
+.deshacer {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
 .globo {
   position: fixed;
   z-index: 10;
@@ -354,10 +383,29 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
   .evento-previsto { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   .cal-mas { font-size: 0.65rem; line-height: 8px; }
   .fila { grid-template-columns: 1fr; }
+  .topbar { padding: 12px 16px; }
+  .topbar .subtitulo { display: none; }
+  .topbar-actions { gap: 6px; }
+  .topbar-actions .btn { padding: 6px 10px; font-size: 0.85rem; }
+  .resumen { grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .tarjeta { padding: 8px 12px; }
+  .tarjeta-numero { font-size: 1.3rem; line-height: 1.2; }
+  .tarjeta-monto { font-size: 0.8rem; }
+  .filtros { display: grid; grid-template-columns: 1fr 1fr; }
+  .filtros input, .filtros select { min-width: 0; }
   .tabla thead { display: none; }
-  .tabla { border-collapse: separate; }
-  .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; width: 100%; }
-  .tabla tr { border-bottom: 1px solid var(--borde); padding: 8px 0; }
-  .tabla td { border: none; padding: 4px 12px; }
-  .tabla .num, .tabla .acciones { text-align: left; }
+  .tabla, .tabla tbody { display: block; width: 100%; }
+  .tabla tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-bottom: 1px solid var(--borde); }
+  .tabla tr:last-child { border-bottom: none; }
+  .tabla td { padding: 0; border: none; min-width: 0; overflow-wrap: anywhere; }
+  .tabla td:nth-child(1) { order: 3; }
+  .tabla td:nth-child(1) br { display: none; }
+  .tabla td:nth-child(1) small { margin-left: 6px; }
+  .tabla td:nth-child(2) { order: 1; font-weight: 600; }
+  .tabla td:nth-child(2) span { font-weight: 400; }
+  .tabla td:nth-child(3) { order: 5; grid-column: 1 / -1; color: var(--suave); font-size: 0.9rem; }
+  .tabla td:nth-child(4) { order: 2; }
+  .tabla td:nth-child(5) { order: 4; text-align: right; }
+  .tabla td:nth-child(6) { order: 6; grid-column: 1 / -1; }
+  .tabla .acciones .btn { flex: 1; justify-content: center; padding: 8px; }
 }

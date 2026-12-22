@@ -33,6 +33,14 @@
       </div>
     </section>
 
+    <section id="aviso-presupuesto" class="recordatorio" role="status" hidden>
+      <p id="aviso-presupuesto-texto"></p>
+      <div class="recordatorio-acciones">
+        <button type="button" id="btn-presupuesto-ocultar" class="btn btn-sm btn-ghost">Ocultar este mes</button>
+        <button type="button" id="btn-presupuesto-ver" class="btn btn-sm btn-primary">Ver gastos</button>
+      </div>
+    </section>
+
     <section id="recordatorio-copia" class="recordatorio" aria-label="Recordatorio de copia de seguridad" hidden>
       <p id="recordatorio-texto"></p>
       <div class="recordatorio-acciones">
@@ -113,6 +121,10 @@
           <button type="button" id="btn-anio-siguiente" class="btn btn-sm" aria-label="Año siguiente">›</button>
         </div>
       </div>
+      <div id="gastos-monedas" class="vistas" role="group" aria-label="Moneda" hidden>
+        <button type="button" class="btn btn-sm" data-moneda="ARS" aria-pressed="true">Pesos</button>
+        <button type="button" class="btn btn-sm" data-moneda="USD" aria-pressed="false">Dólares</button>
+      </div>
       <div class="gastos-totales">
         <div class="panel"><span class="tarjeta-titulo">Total</span><span class="gasto-numero" id="gastos-total"></span></div>
         <div class="panel"><span class="tarjeta-titulo">Pagado</span><span class="gasto-numero" id="gastos-pagado"></span></div>
@@ -123,6 +135,7 @@
         <div class="leyenda">
           <span><i class="serie-pagado"></i>Pagado</span>
           <span><i class="serie-impago"></i>Sin pagar</span>
+          <span id="leyenda-presupuesto" hidden><i class="clave-presupuesto"></i><b></b></span>
         </div>
         <div class="panel">
           <h3 id="gastos-mes-titulo"></h3>
@@ -141,8 +154,17 @@
           <div class="tabla-ancha" tabindex="0" role="region" aria-labelledby="gastos-tabla-titulo">
             <table id="gastos-tabla"></table>
           </div>
+          <button type="button" id="btn-excel" class="btn btn-sm">Descargar para Excel</button>
         </div>
       </div>
+      <form id="form-presupuesto" class="panel">
+        <h3>Presupuesto por mes</h3>
+        <p id="presupuesto-estado" class="ayuda"></p>
+        <div class="presupuesto-fila">
+          <input type="number" id="campo-presupuesto" min="0" step="0.01" placeholder="Sin presupuesto" aria-label="Presupuesto por mes">
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>
       <p id="gastos-nota" class="ayuda"></p>
       <div id="gastos-globo" class="globo" hidden></div>
     </section>
@@ -166,7 +188,7 @@
   </main>
 
   <dialog id="dialogo">
-    <form id="formulario" method="dialog">
+    <form id="formulario" method="dialog" class="formulario">
       <h2 id="dialogo-titulo">Nuevo vencimiento</h2>
       <input type="hidden" id="campo-id">
       <label>Tipo
@@ -180,7 +202,13 @@
           <input type="date" id="campo-fecha" required>
         </label>
         <label>Monto (opcional)
-          <input type="number" id="campo-monto" min="0" step="0.01" placeholder="0,00">
+          <span class="con-sufijo">
+            <input type="number" id="campo-monto" min="0" step="0.01" placeholder="0,00">
+            <select id="campo-moneda" aria-label="Moneda">
+              <option value="ARS">$</option>
+              <option value="USD">US$</option>
+            </select>
+          </span>
         </label>
       </div>
       <div class="fila">
@@ -261,6 +289,23 @@
     </div>
   </dialog>
 
+  <dialog id="dialogo-pago" aria-labelledby="pago-titulo">
+    <form id="form-pago" method="dialog" class="formulario">
+      <h2 id="pago-titulo"></h2>
+      <label><span id="pago-monto-texto"></span>
+        <input type="number" id="pago-monto" min="0" step="0.01" placeholder="0,00">
+      </label>
+      <label>Fecha de pago
+        <input type="date" id="pago-fecha" required>
+      </label>
+      <p id="pago-siguiente" class="ayuda"></p>
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-cancelar-pago" class="btn btn-ghost">Cancelar</button>
+        <button type="submit" id="btn-confirmar-pago" class="btn btn-primary">Pagar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dialogo-avisos" aria-labelledby="avisos-titulo">
     <div class="copia">
       <h2 id="avisos-titulo">Avisos en el navegador</h2>
@@ -268,6 +313,9 @@
       <p id="avisos-estado"></p>
       <p class="ayuda">Te avisa una vez cuando un vencimiento entra en “Por vencer”, el día anterior, el mismo día y cuando ya venció.</p>
       <p class="ayuda">Los avisos llegan solo mientras la app está abierta en alguna pestaña, aunque esté minimizada. Si estaba cerrada, te avisa al abrirla.</p>
+      <h3>Avisos con la app cerrada</h3>
+      <p class="ayuda">Descargá tus vencimientos y abrí el archivo con el calendario de tu celular o tu PC, que avisa aunque la app esté cerrada. En Google Calendar se carga desde la PC, en Configuración → Importar, y usa los avisos que tengas configurados ahí. Los que se repiten se agregan con todas sus repeticiones. Si después cambiás algo, volvé a descargarlo.</p>
+      <button type="button" id="btn-calendario-externo" class="btn btn-ghost">Descargar para el calendario</button>
       <div class="dialogo-acciones">
         <button type="button" id="btn-cerrar-avisos" class="btn btn-ghost">Cerrar</button>
         <button type="button" id="btn-desactivar-avisos" class="btn btn-ghost">Desactivar</button>
@@ -292,6 +340,11 @@
       </div>
     </div>
   </dialog>
+
+  <div id="deshacer" class="deshacer" role="status" hidden>
+    <span id="deshacer-texto"></span>
+    <button type="button" id="btn-deshacer" class="btn btn-sm">Deshacer</button>
+  </div>
 
   <footer class="pie">
     Los datos se guardan solo en este navegador. Descargá una <strong>copia de seguridad</strong> cada tanto para no perderlos.

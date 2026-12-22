@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 9;
+const VERSION = 10;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -9,6 +9,8 @@ const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última co
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
 const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
 const CLAVE_VISTA = 'vencimientos.vista';       // 'lista', 'calendario' o 'gastos'
+const CLAVE_PRESUPUESTO = 'vencimientos.presupuesto'; // monto por mes de cada moneda
+const SEGUNDOS_DESHACER = 10;
 const MINUTOS_ENTRE_REVISIONES = 30;
 const DIAS_ENTRE_COPIAS = 30;
 const DIAS_POSPONER_COPIA = 7;
@@ -47,14 +49,22 @@ const REPETICIONES = {
 const ETIQUETA_ESTADO = { vencido: 'Vencido', hoy: 'Vence hoy', proximo: 'Por vencer', pendiente: 'Pendiente' };
 
 const $ = (sel) => document.querySelector(sel);
-const formatoMoneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
+const MONEDAS = { ARS: 'pesos', USD: 'dólares' };
+const crearFormato = (currency, opciones) => new Intl.NumberFormat('es-AR', { style: 'currency', currency, ...opciones });
+const FORMATOS = {
+  ARS: { exacto: crearFormato('ARS'), entero: crearFormato('ARS', { maximumFractionDigits: 0 }) },
+  USD: { exacto: crearFormato('USD'), entero: crearFormato('USD', { maximumFractionDigits: 0 }) },
+};
 const formatoFecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 let items = cargar();
 let vista = ['calendario', 'gastos'].find((v) => v === localStorage.getItem(CLAVE_VISTA)) || 'lista';
 let diaElegido = hoyISO(); // día marcado en el calendario; su mes es el que se muestra
 let anioGastos = new Date().getFullYear();
+let monedaGastos = 'ARS';
 let mesGastos = null; // de 0 a 11, o null para todo el año
+let pagandoId = null; // id del vencimiento que se está pagando
+let restaurar = null; // función que deshace la última acción
 let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
 
 // ---------- Datos ----------
@@ -82,6 +92,7 @@ function normalizar(d) {
     descripcion: d.descripcion,
     fecha: d.fecha,
     monto: d.monto == null || d.monto === '' || Number.isNaN(Number(d.monto)) ? null : Number(d.monto),
+    moneda: MONEDAS[d.moneda] ? d.moneda : 'ARS',
     categoria: typeof d.categoria === 'string' ? d.categoria : '',
     repeticion: REPETICIONES[d.repeticion] ? d.repeticion : '',
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
@@ -90,6 +101,7 @@ function normalizar(d) {
     // Vacía en los que se pagaron antes de que la app guardara este dato.
     fechaPago: d.pagado && /^\d{4}-\d{2}-\d{2}$/.test(d.fechaPago) ? d.fechaPago : '',
     siguienteCreado: !!d.siguienteCreado,
+    serie: typeof d.serie === 'string' ? d.serie : '', // id del primero de la serie, para el calendario externo
   };
 }
 
@@ -105,6 +117,11 @@ function cargar() {
 function guardar() {
   localStorage.setItem(CLAVE, JSON.stringify(items));
   guardarInfoCopia({ cambios: true });
+  ocultarDeshacer();
+}
+
+function dinero(monto, moneda, formato = 'exacto') {
+  return FORMATOS[moneda][formato].format(monto);
 }
 
 function nuevoId() {
@@ -167,6 +184,7 @@ function textoDias(item) {
 
 function render() {
   renderRecordatorioCopia();
+  renderAvisoPresupuesto();
   renderResumen();
   renderCategorias();
   renderVista();
@@ -178,11 +196,15 @@ function renderResumen() {
     const e = estadoDe(it);
     grupos[e === 'hoy' ? 'proximo' : e].push(it);
   }
-  const total = (lista) => lista.reduce((s, it) => s + (Number(it.monto) || 0), 0);
+  // Las monedas no se mezclan: se muestra un total de cada una.
+  const total = (lista) => Object.keys(MONEDAS)
+    .map((m) => [m, lista.reduce((s, it) => s + (it.moneda === m ? Number(it.monto) || 0 : 0), 0)])
+    .filter(([, t]) => t)
+    .map(([m, t]) => dinero(t, m))
+    .join(' + ');
   const pintar = (id, lista) => {
     $(`#res-${id}`).textContent = lista.length;
-    const t = total(lista);
-    $(`#res-${id}-monto`).textContent = t ? formatoMoneda.format(t) : '';
+    $(`#res-${id}-monto`).textContent = total(lista);
   };
   pintar('vencidos', grupos.vencido);
   pintar('proximos', grupos.proximo);
@@ -343,7 +365,7 @@ function renderLista(lista) {
       celda(fecha),
       celda(desc),
       celda(tipoCelda),
-      celda(it.monto ? formatoMoneda.format(it.monto) : '—', 'num'),
+      celda(it.monto ? dinero(it.monto, it.moneda) : '—', 'num'),
       celda(estado),
       celda(acciones, 'acciones'),
     );
@@ -466,7 +488,6 @@ function elegirDia(fecha) {
 
 // ---------- Gastos ----------
 
-const formatoEntero = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const formatoEje = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -510,7 +531,7 @@ function segmentos(suma, maximo, propiedad) {
 }
 
 function detalleGasto(suma) {
-  return `${formatoMoneda.format(suma.total)}. Pagado ${formatoMoneda.format(suma.pagado)}, sin pagar ${formatoMoneda.format(suma.impago)}`;
+  return `${dinero(suma.total, monedaGastos)}. Pagado ${dinero(suma.pagado, monedaGastos)}, sin pagar ${dinero(suma.impago, monedaGastos)}`;
 }
 
 // Muestra el detalle de una barra al pasar el mouse o al enfocarla con el teclado.
@@ -519,10 +540,10 @@ function conGlobo(elemento, titulo, suma) {
     const globo = $('#gastos-globo');
     const fila = (serie, nombre) => {
       const p = crear('div', 'globo-fila');
-      p.append(crear('i', `serie-${serie}`), crear('strong', '', formatoMoneda.format(suma[serie])), crear('span', '', nombre));
+      p.append(crear('i', `serie-${serie}`), crear('strong', '', dinero(suma[serie], monedaGastos)), crear('span', '', nombre));
       return p;
     };
-    globo.replaceChildren(crear('div', 'globo-titulo', titulo), crear('strong', 'globo-total', formatoMoneda.format(suma.total)),
+    globo.replaceChildren(crear('div', 'globo-titulo', titulo), crear('strong', 'globo-total', dinero(suma.total, monedaGastos)),
       fila('pagado', 'Pagado'), fila('impago', 'Sin pagar'));
     globo.hidden = false;
     const r = elemento.getBoundingClientRect();
@@ -544,7 +565,11 @@ function ocultarGlobo() {
 function renderGastos(lista) {
   ocultarGlobo();
   const delAnio = lista.filter((it) => Number(fechaGasto(it).slice(0, 4)) === anioGastos);
-  const conMonto = delAnio.filter((it) => it.monto > 0);
+  const hayDolares = items.some((it) => it.moneda === 'USD' && it.monto > 0);
+  if (!hayDolares) monedaGastos = 'ARS';
+  $('#gastos-monedas').hidden = !hayDolares;
+  for (const b of document.querySelectorAll('[data-moneda]')) b.setAttribute('aria-pressed', b.dataset.moneda === monedaGastos);
+  const conMonto = delAnio.filter((it) => it.monto > 0 && it.moneda === monedaGastos);
   const delPeriodo = (l) => (mesGastos === null ? l : l.filter((it) => mesDe(it) === mesGastos));
   const elegidos = delPeriodo(conMonto);
   const periodo = mesGastos === null ? `${anioGastos}` : `${MESES[mesGastos].toLowerCase()} de ${anioGastos}`;
@@ -552,19 +577,21 @@ function renderGastos(lista) {
   $('#gastos-titulo').textContent = `Gastos de ${periodo}`;
   $('#btn-anio-completo').hidden = mesGastos === null;
   const suma = sumarGastos(elegidos);
-  for (const k of ['total', 'pagado', 'impago']) $(`#gastos-${k}`).textContent = formatoMoneda.format(suma[k]);
+  for (const k of ['total', 'pagado', 'impago']) $(`#gastos-${k}`).textContent = dinero(suma[k], monedaGastos);
 
   const hayGastos = conMonto.length > 0;
   $('#gastos-graficos').hidden = !hayGastos;
   $('#gastos-vacio').hidden = hayGastos;
-  $('#gastos-vacio').textContent = `No hay gastos con monto en ${anioGastos}.`;
+  $('#gastos-vacio').textContent = `No hay gastos en ${MONEDAS[monedaGastos]} en ${anioGastos}.`;
   if (hayGastos) {
     renderGastosPorMes(conMonto);
     renderGastosPorTipo(elegidos, suma.total, periodo);
     renderTablaGastos(conMonto);
   }
 
-  const sinMonto = delPeriodo(delAnio).length - elegidos.length;
+  renderPresupuesto();
+
+  const sinMonto = delPeriodo(delAnio).filter((it) => !(it.monto > 0)).length;
   const sinFecha = elegidos.filter((it) => it.pagado && !it.fechaPago).length;
   $('#gastos-nota').textContent = 'Lo pagado cuenta en el mes en que lo pagaste; lo que falta pagar, en el mes en que vence. No se incluyen las repeticiones futuras que todavía no se crearon.' +
     (sinMonto ? ` ${sinMonto === 1 ? 'Hay 1 vencimiento sin monto que no se suma.' : `Hay ${sinMonto} vencimientos sin monto que no se suman.`}` : '') +
@@ -573,7 +600,8 @@ function renderGastos(lista) {
 
 function renderGastosPorMes(lista) {
   const sumas = MESES.map((_, m) => sumarGastos(lista.filter((it) => mesDe(it) === m)));
-  const mayor = Math.max(...sumas.map((s) => s.total));
+  const presupuesto = hayFiltros() ? 0 : presupuestoDe(monedaGastos);
+  const mayor = Math.max(presupuesto, ...sumas.map((s) => s.total));
   const paso = pasoEje(mayor);
   const divisiones = Math.ceil(mayor / paso);
   const tope = paso * divisiones;
@@ -585,6 +613,13 @@ function renderGastosPorMes(lista) {
     linea.append(crear('span', '', formatoEje.format(i * paso)));
     return linea;
   }));
+  $('#leyenda-presupuesto').hidden = !presupuesto;
+  if (presupuesto) {
+    const linea = crear('div', 'linea-presupuesto');
+    linea.style.bottom = `${(presupuesto / tope) * 100}%`;
+    $('#leyenda-presupuesto b').textContent = `Presupuesto por mes: ${dinero(presupuesto, monedaGastos, 'entero')}`;
+    $('#gastos-eje').append(linea);
+  }
   $('#gastos-meses').replaceChildren(...sumas.map((s, m) => {
     const b = crear('button', 'grafico-mes');
     b.type = 'button';
@@ -619,7 +654,7 @@ function renderGastosPorTipo(lista, total, periodo) {
     const barra = crear('span', 'barra');
     barra.append(...segmentos(suma, mayor, 'width'));
     fila.append(crear('span', 'gasto-tipo-nombre', `${tipo.icono} ${tipo.nombre}`), barra,
-      crear('span', 'gasto-tipo-monto', formatoEntero.format(suma.total)));
+      crear('span', 'gasto-tipo-monto', dinero(suma.total, monedaGastos, 'entero')));
     conGlobo(fila, `${tipo.nombre} (${porcentaje} del total)`, suma);
     return fila;
   }));
@@ -634,7 +669,7 @@ function renderTablaGastos(lista) {
     const th = crear('th', '', nombre);
     th.scope = 'row';
     const montos = [...tipos.map((t) => gastos.filter((it) => it.tipo === t)), gastos].map((l) => sumarGastos(l).total);
-    tr.append(th, ...montos.map((n) => crear('td', '', n ? formatoEntero.format(n) : '—')));
+    tr.append(th, ...montos.map((n) => crear('td', '', n ? dinero(n, monedaGastos, 'entero') : '—')));
     return tr;
   };
   const encabezado = document.createElement('tr');
@@ -650,6 +685,73 @@ function renderTablaGastos(lista) {
   tbody.append(...meses.map((m) => fila(MESES[m], lista.filter((it) => mesDe(it) === m))));
   tfoot.append(fila('Total', lista));
   $('#gastos-tabla').replaceChildren(thead, tbody, tfoot);
+}
+
+function hayFiltros() {
+  return ['#filtro-texto', '#filtro-tipo', '#filtro-categoria'].some((s) => $(s).value.trim() !== '');
+}
+
+function presupuestoDe(moneda) {
+  const monto = Number(leerObjeto(CLAVE_PRESUPUESTO)?.[moneda]);
+  return monto > 0 ? monto : 0;
+}
+
+function guardarPresupuesto(cambios) {
+  localStorage.setItem(CLAVE_PRESUPUESTO, JSON.stringify({ ...leerObjeto(CLAVE_PRESUPUESTO), ...cambios }));
+}
+
+// Total de un mes ("2026-12") entre lo pagado y lo que falta pagar, sin filtros.
+function totalDelMes(mes, moneda) {
+  return sumarGastos(items.filter((it) => it.monto > 0 && it.moneda === moneda && fechaGasto(it).startsWith(mes))).total;
+}
+
+function renderPresupuesto() {
+  const presupuesto = presupuestoDe(monedaGastos);
+  $('#campo-presupuesto').value = presupuesto || '';
+  $('#campo-presupuesto').setAttribute('aria-label', `Presupuesto por mes en ${MONEDAS[monedaGastos]}`);
+  const hoy = hoyISO();
+  const mes = mesGastos === null ? hoy.slice(0, 7) : `${anioGastos}-${String(mesGastos + 1).padStart(2, '0')}`;
+  const nombre = formatoMes.format(deISO(`${mes}-01`));
+  if (!presupuesto) {
+    $('#presupuesto-estado').textContent = `Poné cuánto querés gastar por mes en ${MONEDAS[monedaGastos]} y la app te avisa si te pasás.`;
+    return;
+  }
+  const total = totalDelMes(mes, monedaGastos);
+  const resto = presupuesto - total;
+  $('#presupuesto-estado').textContent =
+    `En ${nombre} vas ${dinero(total, monedaGastos)} de ${dinero(presupuesto, monedaGastos)} (${Math.round((total / presupuesto) * 100)}%). ` +
+    (resto >= 0 ? `Te quedan ${dinero(resto, monedaGastos)}.` : `Te pasaste por ${dinero(-resto, monedaGastos)}.`);
+}
+
+function renderAvisoPresupuesto() {
+  const mes = hoyISO().slice(0, 7);
+  const excesos = Object.keys(MONEDAS)
+    .map((m) => ({ m, exceso: presupuestoDe(m) ? totalDelMes(mes, m) - presupuestoDe(m) : 0 }))
+    .filter((x) => x.exceso > 0);
+  $('#aviso-presupuesto').hidden = !excesos.length || leerObjeto(CLAVE_PRESUPUESTO)?.oculto === mes;
+  $('#aviso-presupuesto-texto').textContent =
+    `Este mes te pasás del presupuesto por ${excesos.map((x) => dinero(x.exceso, x.m)).join(' y ')}, contando lo que falta pagar.`;
+}
+
+// Archivo CSV con el formato que abre Excel en español: separado por punto y coma y con coma decimal.
+function descargarExcel() {
+  const periodo = mesGastos === null ? `${anioGastos}` : `${anioGastos}-${String(mesGastos + 1).padStart(2, '0')}`;
+  const celdaCsv = (v) => {
+    const texto = String(v ?? '');
+    const seguro = /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto; // evita que Excel lo tome como fórmula
+    return `"${seguro.replaceAll('"', '""')}"`;
+  };
+  const fecha = (iso) => (iso ? formatoFecha.format(deISO(iso)) : '');
+  const filas = filtrados()
+    .filter((it) => it.monto > 0 && fechaGasto(it).startsWith(periodo))
+    .sort((x, y) => fechaGasto(x).localeCompare(fechaGasto(y)))
+    .map((it) => [
+      ...[fecha(it.fecha), fecha(it.fechaPago), it.descripcion, tipoDe(it).nombre, it.categoria, it.pagado ? 'Pagado' : 'Sin pagar', it.moneda].map(celdaCsv),
+      String(it.monto).replace('.', ','),
+      celdaCsv(it.notas),
+    ].join(';'));
+  const titulos = ['Vencimiento', 'Fecha de pago', 'Descripción', 'Tipo', 'Grupo', 'Estado', 'Moneda', 'Monto', 'Notas'].map(celdaCsv).join(';');
+  descargarArchivo(`\uFEFF${[titulos, ...filas].join('\r\n')}\r\n`, 'text/csv;charset=utf-8', `gastos-${periodo}.csv`);
 }
 
 function elegirAnio(anio) {
@@ -674,6 +776,7 @@ function abrirFormulario(item, { titulo, renovarDe, fecha } = {}) {
   $('#campo-descripcion').value = item?.descripcion || '';
   $('#campo-fecha').value = item?.fecha || fecha || hoyISO();
   $('#campo-monto').value = item?.monto ?? '';
+  $('#campo-moneda').value = item?.moneda || 'ARS';
   $('#campo-categoria').value = item?.categoria || '';
   $('#campo-repeticion').value = item?.repeticion || '';
   $('#campo-aviso').value = item ? avisoDe(item) : TIPOS[TIPO_DEFECTO].aviso;
@@ -713,6 +816,7 @@ function guardarFormulario() {
     descripcion: $('#campo-descripcion').value.trim(),
     fecha: $('#campo-fecha').value,
     monto: monto === '' ? null : Number(monto),
+    moneda: $('#campo-moneda').value,
     categoria: $('#campo-categoria').value.trim(),
     repeticion: $('#campo-repeticion').value,
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
@@ -725,15 +829,17 @@ function guardarFormulario() {
   if (id) {
     const it = items.find((x) => x.id === id);
     const yaEstabaPagado = it.pagado;
+    if (yaEstabaPagado && !datos.pagado) quitarSiguiente(it);
     Object.assign(it, datos);
     if (!yaEstabaPagado && datos.pagado) crearSiguiente(it);
   } else {
-    const it = { id: nuevoId(), ...datos, siguienteCreado: false };
+    const it = { id: nuevoId(), ...datos, siguienteCreado: false, serie: '' };
     items.push(it);
     if (renovandoId) {
       // El vencimiento anterior queda como renovado y ya tiene su reemplazo.
       const anterior = items.find((x) => x.id === renovandoId);
       if (anterior) {
+        it.serie = anterior.serie || anterior.id;
         anterior.pagado = true;
         anterior.fechaPago = hoyISO();
         anterior.siguienteCreado = true;
@@ -752,8 +858,20 @@ function crearSiguiente(item) {
   const rep = REPETICIONES[item.repeticion];
   if (!rep || item.siguienteCreado) return;
   const fecha = sumarMeses(item.fecha, rep.meses);
-  items.push({ ...item, id: nuevoId(), fecha, pagado: false, fechaPago: '', siguienteCreado: false });
+  items.push({ ...item, id: nuevoId(), fecha, pagado: false, fechaPago: '', siguienteCreado: false, serie: item.serie || item.id });
   item.siguienteCreado = true;
+}
+
+// Al desmarcar un pago se quita el siguiente que se creó solo, salvo que lo hayas cambiado o pagado.
+function quitarSiguiente(item) {
+  const rep = REPETICIONES[item.repeticion];
+  if (!rep || !item.siguienteCreado) return;
+  const fecha = sumarMeses(item.fecha, rep.meses);
+  const campos = ['tipo', 'descripcion', 'monto', 'moneda', 'categoria', 'repeticion', 'aviso', 'notas'];
+  const siguiente = items.find((x) => x !== item && !x.pagado && x.fecha === fecha && campos.every((k) => x[k] === item[k]));
+  if (!siguiente) return;
+  items = items.filter((x) => x !== siguiente);
+  item.siguienteCreado = false;
 }
 
 // ---------- Acciones ----------
@@ -772,18 +890,81 @@ function accionLista(accion, id) {
         { titulo: `Renovar: ${it.descripcion}`, renovarDe: it.id },
       );
     }
-    it.pagado = true;
-    it.fechaPago = hoyISO();
-    crearSiguiente(it);
+    if (tipoDe(it).accion === 'pago') return abrirPago(it);
+    conDeshacer(`“${it.descripcion}” quedó como hecho.`, () => marcarResuelto(it, hoyISO()));
   } else if (accion === 'despagar') {
-    it.pagado = false;
-    it.fechaPago = '';
+    conDeshacer(`Se desmarcó “${it.descripcion}”.`, () => {
+      quitarSiguiente(it);
+      it.pagado = false;
+      it.fechaPago = '';
+    });
   } else if (accion === 'borrar') {
     if (!confirm(`¿Borrar "${it.descripcion}"?`)) return;
-    items = items.filter((x) => x.id !== id);
+    conDeshacer(`Se borró “${it.descripcion}”.`, () => {
+      items = items.filter((x) => x.id !== id);
+    });
   }
+}
+
+function marcarResuelto(item, fecha) {
+  item.pagado = true;
+  item.fechaPago = fecha;
+  crearSiguiente(item);
+}
+
+// Pide el monto al pagar porque suele cambiar de un mes a otro.
+function abrirPago(item) {
+  pagandoId = item.id;
+  $('#pago-titulo').textContent = `Pagar: ${item.descripcion}`;
+  $('#pago-monto-texto').textContent = `Monto en ${MONEDAS[item.moneda]}`;
+  $('#pago-monto').value = item.monto ?? '';
+  $('#pago-fecha').value = hoyISO();
+  const rep = REPETICIONES[item.repeticion];
+  $('#pago-siguiente').textContent = rep && !item.siguienteCreado
+    ? `Se crea el próximo para el ${formatoFecha.format(deISO(sumarMeses(item.fecha, rep.meses)))} con este monto.` : '';
+  $('#dialogo-pago').showModal();
+  $('#pago-monto').select();
+}
+
+function confirmarPago() {
+  const it = items.find((x) => x.id === pagandoId);
+  pagandoId = null;
+  if (!it) return;
+  const monto = $('#pago-monto').value;
+  conDeshacer(`Se pagó “${it.descripcion}”.`, () => {
+    it.monto = monto === '' ? null : Number(monto);
+    marcarResuelto(it, $('#pago-fecha').value);
+  });
+}
+
+// Hace un cambio, lo guarda y ofrece deshacerlo durante unos segundos.
+function conDeshacer(texto, cambio) {
+  const previos = structuredClone(items);
+  cambio();
   guardar();
   render();
+  restaurar = () => {
+    items = previos;
+    guardar();
+    render();
+  };
+  $('#deshacer-texto').textContent = texto;
+  $('#deshacer').hidden = false;
+  clearTimeout(conDeshacer.reloj);
+  conDeshacer.reloj = setTimeout(ocultarDeshacer, SEGUNDOS_DESHACER * 1000);
+}
+
+function ocultarDeshacer() {
+  restaurar = null;
+  $('#deshacer').hidden = true;
+}
+
+function descargarArchivo(contenido, tipo, nombre) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // ---------- Copia de seguridad ----------
@@ -830,12 +1011,7 @@ function renderRecordatorioCopia() {
 }
 
 function descargarCopia() {
-  const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `vencimientos-${hoyISO()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  descargarArchivo(JSON.stringify(items, null, 2), 'application/json', `vencimientos-${hoyISO()}.json`);
   guardarInfoCopia({ fecha: hoyISO(), cambios: false, posponer: '' });
   renderRecordatorioCopia();
 }
@@ -1094,6 +1270,71 @@ async function probarAvisos() {
   }
 }
 
+// ---------- Calendario externo ----------
+
+// Regla de repetición. Del 29 al 31 se usa el último día posible, porque no todos los meses los tienen.
+function reglaRepeticion(item) {
+  const dia = Number(item.fecha.slice(8));
+  const dias = dia > 28 ? `;BYMONTHDAY=${[28, 29, 30, 31].filter((d) => d <= dia).join(',')};BYSETPOS=-1` : '';
+  return `RRULE:FREQ=MONTHLY;INTERVAL=${REPETICIONES[item.repeticion].meses}${dias}`;
+}
+
+// El formato iCalendar pide líneas de hasta 75 bytes: las largas siguen en otra que empieza con un espacio.
+function cortarLinea(linea) {
+  const partes = [];
+  let parte = '';
+  let bytes = 0;
+  for (const letra of linea) {
+    const n = new TextEncoder().encode(letra).length;
+    if (bytes + n > 74) {
+      partes.push(parte);
+      parte = '';
+      bytes = 0;
+    }
+    parte += letra;
+    bytes += n;
+  }
+  return [...partes, parte].join('\r\n ');
+}
+
+function crearCalendario() {
+  const escapar = (t) => t.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+  const compacta = (iso) => iso.replaceAll('-', '');
+  const ahora = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  const usados = new Set();
+  const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vencimientos//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Vencimientos'];
+  for (const it of items.filter((x) => !x.pagado)) {
+    // El mismo identificador para toda la serie permite que el calendario actualice en vez de duplicar.
+    const uid = usados.has(it.serie || it.id) ? it.id : it.serie || it.id;
+    usados.add(uid);
+    const manana = deISO(it.fecha);
+    manana.setDate(manana.getDate() + 1);
+    const titulo = escapar(`${tipoDe(it).icono} ${it.descripcion}`);
+    const alarma = (cuando) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${titulo}`, `TRIGGER:${cuando}`, 'END:VALARM'];
+    const dias = avisoDe(it);
+    lineas.push(
+      'BEGIN:VEVENT', `UID:${uid}@vencimientos`, `DTSTAMP:${ahora}`, `SEQUENCE:${Math.floor(Date.now() / 60000)}`,
+      `DTSTART;VALUE=DATE:${compacta(it.fecha)}`, `DTEND;VALUE=DATE:${compacta(aISO(manana))}`, `SUMMARY:${titulo}`,
+      ...(REPETICIONES[it.repeticion] && !it.siguienteCreado ? [reglaRepeticion(it)] : []),
+      ...(it.notas ? [`DESCRIPTION:${escapar(it.notas)}`] : []),
+      // Los avisos salen a las 9: el evento empieza a las 0.
+      ...(dias > 0 ? alarma(`-PT${dias * 24 - 9}H`) : []), ...alarma('PT9H'),
+      'END:VEVENT',
+    );
+  }
+  lineas.push('END:VCALENDAR');
+  return `${lineas.map(cortarLinea).join('\r\n')}\r\n`;
+}
+
+function descargarCalendario() {
+  if (!items.some((x) => !x.pagado)) {
+    mensajeAvisos('No hay vencimientos sin resolver para descargar.', true);
+    return;
+  }
+  descargarArchivo(crearCalendario(), 'text/calendar;charset=utf-8', 'vencimientos.ics');
+  mensajeAvisos('Se descargó el archivo “vencimientos.ics”. Abrilo con tu calendario.');
+}
+
 // ---------- Instalación ----------
 
 let pedidoInstalar = null; // permiso del navegador para ofrecer la instalación
@@ -1257,6 +1498,28 @@ $('#gastos-meses').addEventListener('click', (ev) => {
   if (b) elegirMes(Number(b.dataset.mes));
 });
 window.addEventListener('scroll', ocultarGlobo, { passive: true });
+
+$('#form-pago').addEventListener('submit', confirmarPago);
+$('#btn-cancelar-pago').addEventListener('click', () => $('#dialogo-pago').close());
+$('#btn-deshacer').addEventListener('click', () => restaurar?.());
+$('#btn-calendario-externo').addEventListener('click', descargarCalendario);
+$('#btn-excel').addEventListener('click', descargarExcel);
+$('#gastos-monedas').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-moneda]');
+  if (!b) return;
+  monedaGastos = b.dataset.moneda;
+  renderVista();
+});
+$('#form-presupuesto').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  guardarPresupuesto({ [monedaGastos]: Number($('#campo-presupuesto').value) || 0, oculto: '' });
+  render();
+});
+$('#btn-presupuesto-ocultar').addEventListener('click', () => {
+  guardarPresupuesto({ oculto: hoyISO().slice(0, 7) });
+  renderAvisoPresupuesto();
+});
+$('#btn-presupuesto-ver').addEventListener('click', () => cambiarVista('gastos'));
 
 $('#version').textContent = VERSION;
 $('#btn-version-actualizar').addEventListener('click', actualizarVersion);
