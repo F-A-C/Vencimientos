@@ -1,6 +1,10 @@
 'use strict';
 
 const CLAVE = 'vencimientos.v1';
+const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
+const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
+const DIAS_ENTRE_COPIAS = 30;
+const DIAS_POSPONER_COPIA = 7;
 
 // Cada tipo define qué se hace al resolverlo y con cuántos días de anticipación avisar.
 const TIPOS = {
@@ -87,6 +91,7 @@ function cargar() {
 
 function guardar() {
   localStorage.setItem(CLAVE, JSON.stringify(items));
+  guardarInfoCopia({ cambios: true });
 }
 
 function nuevoId() {
@@ -148,6 +153,7 @@ function textoDias(item) {
 // ---------- Render ----------
 
 function render() {
+  renderRecordatorioCopia();
   renderResumen();
   renderCategorias();
   renderLista();
@@ -414,37 +420,176 @@ function accionLista(accion, id) {
   render();
 }
 
-function exportar() {
+// ---------- Copia de seguridad ----------
+
+let copiaElegida = null; // vencimientos del archivo elegido, a la espera de confirmación
+
+function plural(n, uno, varios) {
+  return `${n} ${n === 1 ? uno : varios}`;
+}
+
+function leerObjeto(clave) {
+  try {
+    const datos = JSON.parse(localStorage.getItem(clave));
+    return datos && typeof datos === 'object' ? datos : null;
+  } catch {
+    return null;
+  }
+}
+
+function infoCopia() {
+  const info = leerObjeto(CLAVE_COPIA) || {};
+  const fechaValida = (f) => (/^\d{4}-\d{2}-\d{2}$/.test(f) ? f : '');
+  return { fecha: fechaValida(info.fecha), posponer: fechaValida(info.posponer), cambios: info.cambios !== false };
+}
+
+function guardarInfoCopia(cambios) {
+  localStorage.setItem(CLAVE_COPIA, JSON.stringify({ ...infoCopia(), ...cambios }));
+}
+
+function textoUltimaCopia(info) {
+  if (!info.fecha) return 'Todavía no descargaste ninguna copia.';
+  const dias = -diasHasta(info.fecha);
+  const cuando = dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`;
+  return `Última copia: ${cuando} (${formatoFecha.format(deISO(info.fecha))}).`;
+}
+
+function renderRecordatorioCopia() {
+  const info = infoCopia();
+  const toca = !info.fecha || -diasHasta(info.fecha) >= DIAS_ENTRE_COPIAS;
+  const pospuesto = info.posponer && diasHasta(info.posponer) > 0;
+  $('#recordatorio-copia').hidden = !(items.length && info.cambios && toca && !pospuesto);
+  $('#recordatorio-texto').textContent =
+    `${textoUltimaCopia(info)} Si se borran los datos del navegador, perdés tus vencimientos.`;
+}
+
+function descargarCopia() {
   const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `vencimientos-${hoyISO()}.json`;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  guardarInfoCopia({ fecha: hoyISO(), cambios: false, posponer: '' });
+  renderRecordatorioCopia();
 }
 
-function importar(archivo) {
-  const lector = new FileReader();
-  lector.onload = () => {
-    try {
-      const datos = JSON.parse(lector.result);
-      if (!Array.isArray(datos)) throw new Error('formato');
-      const validos = datos.map(normalizar).filter(Boolean);
-      const reemplazar = items.length === 0 ||
-        confirm(`Se encontraron ${validos.length} vencimientos.\n\nAceptar: reemplazar los actuales.\nCancelar: agregarlos a los actuales.`);
-      if (reemplazar) {
-        items = validos;
-      } else {
-        const ids = new Set(items.map((x) => x.id));
-        items.push(...validos.filter((v) => !ids.has(v.id)));
-      }
-      guardar();
-      render();
-    } catch {
-      alert('No se pudo leer el archivo. Asegurate de que sea un JSON exportado desde esta app.');
-    }
-  };
-  lector.readAsText(archivo);
+function mensajeCopia(texto, esError = false) {
+  const p = $('#copia-mensaje');
+  p.textContent = texto;
+  p.hidden = !texto;
+  p.classList.toggle('es-error', esError);
+}
+
+function mostrarInicioCopia() {
+  copiaElegida = null;
+  $('#copia-inicio').hidden = false;
+  $('#copia-confirmar').hidden = true;
+
+  const info = infoCopia();
+  let estado = textoUltimaCopia(info);
+  if (info.fecha) estado += info.cambios ? ' Hubo cambios desde entonces.' : ' Está al día.';
+  $('#copia-estado').textContent = items.length ? estado : 'Todavía no hay vencimientos para copiar.';
+  $('#btn-descargar-copia').disabled = items.length === 0;
+
+  const anterior = leerAnterior();
+  $('#copia-deshacer').hidden = !anterior;
+  if (anterior) {
+    $('#copia-deshacer-texto').textContent =
+      `Vuelve a la lista que tenías antes de restaurar (${plural(anterior.items.length, 'vencimiento', 'vencimientos')}). ` +
+      'Se pierde lo que hayas cargado o cambiado después.';
+  }
+}
+
+function abrirCopia() {
+  mensajeCopia('');
+  mostrarInicioCopia();
+  $('#dialogo-copia').showModal();
+}
+
+// Devuelve los vencimientos válidos del archivo, sin repetidos, o lanza un error.
+function leerCopia(texto) {
+  const datos = JSON.parse(texto);
+  if (!Array.isArray(datos)) throw new Error('formato');
+  const porId = new Map();
+  for (const it of datos.map(normalizar)) if (it && !porId.has(it.id)) porId.set(it.id, it);
+  if (porId.size === 0) throw new Error('vacío');
+  return { lista: [...porId.values()], descartados: datos.length - porId.size };
+}
+
+async function elegirCopia(archivo) {
+  let copia;
+  try {
+    copia = leerCopia(await archivo.text());
+  } catch {
+    mostrarInicioCopia();
+    mensajeCopia('Ese archivo no es una copia de esta app o no tiene vencimientos. No se cambió nada.', true);
+    return;
+  }
+  const { lista, descartados } = copia;
+  const nuevos = faltantes(lista).length;
+  copiaElegida = lista;
+  mensajeCopia('');
+  $('#copia-contenido').textContent =
+    `“${archivo.name}” tiene ${plural(lista.length, 'vencimiento', 'vencimientos')}.` +
+    (descartados ? ` Se ${descartados === 1 ? 'omite 1 registro dañado o repetido' : `omiten ${descartados} registros dañados o repetidos`}.` : '');
+  $('#copia-agregar-texto').textContent = nuevos
+    ? `Suma ${plural(nuevos, 'vencimiento', 'vencimientos')} y deja los actuales como están.`
+    : 'Ya tenés todos los de la copia: no se agregaría nada.';
+  $('#copia-reemplazar-texto').textContent =
+    `Quita los ${items.length} actuales y deja solo los de la copia.`;
+  $(`input[name="modo-copia"][value="${items.length ? 'agregar' : 'reemplazar'}"]`).checked = true;
+  $('#copia-inicio').hidden = true;
+  $('#copia-confirmar').hidden = false;
+}
+
+function faltantes(lista) {
+  const ids = new Set(items.map((x) => x.id));
+  return lista.filter((x) => !ids.has(x.id));
+}
+
+function leerAnterior() {
+  const datos = leerObjeto(CLAVE_ANTERIOR);
+  return datos && Array.isArray(datos.items) ? { items: datos.items.map(normalizar).filter(Boolean) } : null;
+}
+
+function restaurarCopia() {
+  if (!copiaElegida) return;
+  const reemplazar = $('input[name="modo-copia"]:checked').value === 'reemplazar';
+  const nuevos = faltantes(copiaElegida);
+  if (!reemplazar && nuevos.length === 0) {
+    mostrarInicioCopia();
+    mensajeCopia('Ya tenías todos los vencimientos de la copia. No se cambió nada.');
+    return;
+  }
+  const previos = items;
+  const cantidad = reemplazar ? copiaElegida.length : nuevos.length;
+  try {
+    localStorage.setItem(CLAVE_ANTERIOR, JSON.stringify({ items: previos }));
+    items = reemplazar ? copiaElegida : [...previos, ...nuevos];
+    guardar();
+  } catch {
+    items = previos;
+    mostrarInicioCopia();
+    mensajeCopia('No hay espacio en el navegador para restaurar la copia. Tus vencimientos siguen como estaban.', true);
+    return;
+  }
+  render();
+  mostrarInicioCopia();
+  mensajeCopia(reemplazar
+    ? `Listo: la lista ahora tiene ${plural(cantidad, 'vencimiento', 'vencimientos')} de la copia.`
+    : `Listo: se ${cantidad === 1 ? 'agregó 1 vencimiento' : `agregaron ${cantidad} vencimientos`}.`);
+}
+
+function deshacerRestauracion() {
+  const anterior = leerAnterior();
+  if (!anterior || !confirm('¿Volver a la lista que tenías antes de restaurar? Se pierde lo que hayas cambiado después.')) return;
+  items = anterior.items;
+  guardar();
+  localStorage.removeItem(CLAVE_ANTERIOR);
+  render();
+  mostrarInicioCopia();
+  mensajeCopia('Listo: volviste a la lista anterior.');
 }
 
 // ---------- Inicio ----------
@@ -480,10 +625,30 @@ $('#filtro-texto').addEventListener('input', renderLista);
 $('#filtro-estado').addEventListener('change', renderLista);
 $('#filtro-tipo').addEventListener('change', renderLista);
 $('#filtro-categoria').addEventListener('change', renderLista);
-$('#btn-exportar').addEventListener('click', exportar);
+$('#btn-copia').addEventListener('click', abrirCopia);
+$('#btn-cerrar-copia').addEventListener('click', () => $('#dialogo-copia').close());
+$('#btn-descargar-copia').addEventListener('click', () => {
+  descargarCopia();
+  mostrarInicioCopia();
+  mensajeCopia('Se descargó la copia. Buscala en tu carpeta de descargas.');
+});
+$('#btn-elegir-copia').addEventListener('click', () => $('#input-importar').click());
+$('#btn-cancelar-restaurar').addEventListener('click', () => {
+  mostrarInicioCopia();
+  mensajeCopia('Cancelado. No se cambió nada.');
+});
+$('#btn-restaurar').addEventListener('click', restaurarCopia);
+$('#btn-deshacer-copia').addEventListener('click', deshacerRestauracion);
+$('#btn-recordatorio-descargar').addEventListener('click', descargarCopia);
+$('#btn-recordatorio-despues').addEventListener('click', () => {
+  const d = new Date();
+  d.setDate(d.getDate() + DIAS_POSPONER_COPIA);
+  guardarInfoCopia({ posponer: aISO(d) });
+  renderRecordatorioCopia();
+});
 $('#input-importar').addEventListener('change', (ev) => {
   const archivo = ev.target.files[0];
-  if (archivo) importar(archivo);
+  if (archivo) elegirCopia(archivo);
   ev.target.value = '';
 });
 

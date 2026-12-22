@@ -166,6 +166,45 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .dialogo-acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+[hidden] { display: none !important; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.recordatorio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  background: var(--proximo-bg);
+  border-radius: var(--radio);
+}
+.recordatorio p { margin: 0; flex: 1 1 320px; }
+.recordatorio-acciones { display: flex; gap: 8px; }
+
+.copia { padding: 20px; }
+.copia h2 { margin: 0 0 16px; font-size: 1.2rem; }
+.copia h3 { margin: 0 0 4px; font-size: 1rem; }
+.copia p { margin: 0 0 8px; }
+.copia-panel { display: flex; flex-direction: column; gap: 16px; }
+.copia-panel section { padding-bottom: 16px; border-bottom: 1px solid var(--borde); }
+.copia .ayuda { color: var(--suave); font-size: 0.9rem; }
+.copia .copia-mensaje { margin-bottom: 16px; padding: 8px 12px; border-radius: 8px; background: var(--pagado-bg); }
+.copia .copia-mensaje.es-error { background: var(--vencido-bg); }
+.opcion {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.opcion:has(input:checked) { border-color: var(--primario); }
+.opcion input { width: auto; margin-top: 4px; }
+.opcion small { display: block; color: var(--suave); font-size: 0.85rem; }
+
 .pie { text-align: center; color: var(--suave); font-size: 0.85rem; padding: 16px 24px 32px; }
 
 @media (max-width: 700px) {

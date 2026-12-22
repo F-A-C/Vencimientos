@@ -16,15 +16,18 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - Búsqueda y filtros por estado, tipo y grupo.
 - Vencimientos que se repiten (mensual, bimestral, trimestral, semestral, anual o cada 2, 3, 5 o 10 años): al marcar uno como pagado se crea el siguiente.
 - Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
-- Exportar e importar los datos en JSON.
+- **Copia de seguridad**: descarga todos los vencimientos en un archivo JSON y permite restaurarlos.
+  - Al restaurar se elige entre agregar los que faltan o reemplazar todo, y la última restauración se puede deshacer.
+  - Si hay cambios y pasaron 30 días desde la última copia (o nunca se hizo una), aparece un recordatorio.
+  - Los archivos de la versión anterior (Exportar) también sirven.
 - Modo oscuro automático y diseño adaptado al celular.
 
 ## Dónde se guardan los datos
 
 En el `localStorage` del navegador. Eso significa que:
 
-- Cada navegador y cada dispositivo tiene sus propios datos.
-- Si borrás los datos del navegador, se pierden. Usá **Exportar** para tener una copia.
+- Cada navegador y cada dispositivo tiene sus propios datos. Para pasarlos a otro, descargá una copia y restaurala ahí.
+- Si borrás los datos del navegador, se pierden. Usá **Copia de seguridad** para descargar un archivo y guardalo en otro lugar.
 
 ## Publicar en GitHub Pages
 

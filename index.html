@@ -13,16 +13,20 @@
       <p class="subtitulo">Facturas, tarjetas, impuestos, documentos, licencias y más</p>
     </div>
     <div class="topbar-actions">
-      <button type="button" id="btn-exportar" class="btn btn-ghost">Exportar</button>
-      <label class="btn btn-ghost">
-        Importar
-        <input type="file" id="input-importar" accept="application/json" hidden>
-      </label>
+      <button type="button" id="btn-copia" class="btn btn-ghost">Copia de seguridad</button>
       <button type="button" id="btn-nuevo" class="btn btn-primary">+ Nuevo</button>
     </div>
   </header>
 
   <main>
+    <section id="recordatorio-copia" class="recordatorio" aria-label="Recordatorio de copia de seguridad" hidden>
+      <p id="recordatorio-texto"></p>
+      <div class="recordatorio-acciones">
+        <button type="button" id="btn-recordatorio-despues" class="btn btn-sm btn-ghost">Ahora no</button>
+        <button type="button" id="btn-recordatorio-descargar" class="btn btn-sm btn-primary">Descargar copia</button>
+      </div>
+    </section>
+
     <section class="resumen" aria-label="Resumen">
       <div class="tarjeta tarjeta-vencido">
         <span class="tarjeta-titulo">Vencidos</span>
@@ -127,8 +131,54 @@
     </form>
   </dialog>
 
+  <dialog id="dialogo-copia" aria-labelledby="copia-titulo">
+    <div class="copia">
+      <h2 id="copia-titulo">Copia de seguridad</h2>
+      <p id="copia-mensaje" class="copia-mensaje" role="status" hidden></p>
+
+      <div id="copia-inicio" class="copia-panel">
+        <section>
+          <h3>Guardar una copia</h3>
+          <p id="copia-estado"></p>
+          <p class="ayuda">Se descarga un archivo con todos tus vencimientos. Guardalo fuera de este dispositivo, por ejemplo en un pendrive o en la nube. El archivo no tiene contraseña.</p>
+          <button type="button" id="btn-descargar-copia" class="btn btn-primary">Descargar copia</button>
+        </section>
+        <section>
+          <h3>Restaurar una copia</h3>
+          <p class="ayuda">Elegí un archivo descargado desde esta app. Antes de cambiar algo vas a ver qué contiene.</p>
+          <button type="button" id="btn-elegir-copia" class="btn btn-ghost">Elegir archivo…</button>
+          <input type="file" id="input-importar" accept=".json,application/json" aria-label="Archivo de copia" hidden>
+        </section>
+        <section id="copia-deshacer" hidden>
+          <h3>Deshacer la última restauración</h3>
+          <p id="copia-deshacer-texto" class="ayuda"></p>
+          <button type="button" id="btn-deshacer-copia" class="btn btn-ghost">Deshacer restauración</button>
+        </section>
+        <div class="dialogo-acciones">
+          <button type="button" id="btn-cerrar-copia" class="btn btn-ghost">Cerrar</button>
+        </div>
+      </div>
+
+      <div id="copia-confirmar" class="copia-panel" hidden>
+        <p id="copia-contenido"></p>
+        <label class="opcion">
+          <input type="radio" name="modo-copia" value="agregar" checked>
+          <span><strong>Agregar los que faltan</strong><small id="copia-agregar-texto"></small></span>
+        </label>
+        <label class="opcion">
+          <input type="radio" name="modo-copia" value="reemplazar">
+          <span><strong>Reemplazar todo</strong><small id="copia-reemplazar-texto"></small></span>
+        </label>
+        <div class="dialogo-acciones">
+          <button type="button" id="btn-cancelar-restaurar" class="btn btn-ghost">Cancelar</button>
+          <button type="button" id="btn-restaurar" class="btn btn-primary">Restaurar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="pie">
-    Los datos se guardan solo en este navegador. Usá <strong>Exportar</strong> para tener una copia.
+    Los datos se guardan solo en este navegador. Descargá una <strong>copia de seguridad</strong> cada tanto para no perderlos.
   </footer>
 
   <script src="app.js"></script>
