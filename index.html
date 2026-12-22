@@ -25,6 +25,14 @@
   </header>
 
   <main>
+    <section id="version-nueva" class="recordatorio version-nueva" role="status" hidden>
+      <p id="version-nueva-texto"></p>
+      <div class="recordatorio-acciones">
+        <button type="button" id="btn-version-despues" class="btn btn-sm btn-ghost">Ahora no</button>
+        <button type="button" id="btn-version-actualizar" class="btn btn-sm btn-primary">Actualizar</button>
+      </div>
+    </section>
+
     <section id="recordatorio-copia" class="recordatorio" aria-label="Recordatorio de copia de seguridad" hidden>
       <p id="recordatorio-texto"></p>
       <div class="recordatorio-acciones">
@@ -287,6 +295,7 @@
 
   <footer class="pie">
     Los datos se guardan solo en este navegador. Descargá una <strong>copia de seguridad</strong> cada tanto para no perderlos.
+    <br>Versión <span id="version"></span>
   </footer>
 
   <script src="app.js"></script>

@@ -30,6 +30,7 @@ self.addEventListener('activate', (ev) => {
 self.addEventListener('fetch', (ev) => {
   const pedido = ev.request;
   if (pedido.method !== 'GET' || !pedido.url.startsWith(self.registration.scope)) return;
+  if (pedido.url.endsWith('app.js?version')) return; // consulta de versión: va directo al servidor y no se guarda
   ev.respondWith(responder(ev));
 });
 

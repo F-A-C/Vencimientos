@@ -1,5 +1,9 @@
 'use strict';
 
+// Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
+const VERSION = 8;
+const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
+
 const CLAVE = 'vencimientos.v1';
 const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
@@ -1033,6 +1037,7 @@ async function revisarAvisos() {
 }
 
 function revisarPeriodicamente() {
+  revisarVersion();
   if (diaMostrado !== hoyISO()) {
     diaMostrado = hoyISO();
     render(); // cambió el día con la app abierta: se actualizan los estados
@@ -1106,6 +1111,50 @@ async function instalar() {
   const pedido = pedidoInstalar;
   pedidoInstalar = null; // cada pedido se puede usar una sola vez
   await pedido.prompt();
+}
+
+// ---------- Versión ----------
+
+let versionPospuesta = 0; // no se vuelve a avisar de esta versión hasta reabrir la app
+
+// Lee el número de versión del app.js que hay en una dirección. Devuelve 0 si no se puede.
+async function leerVersion(direccion) {
+  try {
+    const respuesta = await fetch(direccion, { cache: 'no-store' });
+    if (!respuesta.ok) return 0;
+    return Number((await respuesta.text()).match(/^const VERSION = (\d+);/m)?.[1] || 0);
+  } catch {
+    return 0; // sin conexión: se prueba en la próxima revisión
+  }
+}
+
+async function revisarVersion() {
+  if (!location.protocol.startsWith('http')) return;
+  const enEsteServidor = await leerVersion('app.js?version');
+  if (enEsteServidor > VERSION) {
+    avisarVersion(enEsteServidor, true);
+    return;
+  }
+  // En la PC (XAMPP) los archivos se actualizan con git, así que también se mira la página publicada.
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  const publicada = await leerVersion(`${PAGINA_PUBLICADA}app.js?version`);
+  if (publicada > VERSION) avisarVersion(publicada, false);
+}
+
+function avisarVersion(nueva, alcanzaConRecargar) {
+  if (nueva <= versionPospuesta) return;
+  $('#version-nueva').dataset.version = nueva;
+  $('#version-nueva-texto').textContent = `Hay una versión nueva: la ${nueva}. Estás usando la ${VERSION}.` +
+    (alcanzaConRecargar ? '' : ' Para actualizar, ejecutá “git pull origin main” en la carpeta del proyecto y recargá la página.');
+  $('#btn-version-actualizar').hidden = !alcanzaConRecargar;
+  $('#version-nueva').hidden = false;
+}
+
+async function actualizarVersion() {
+  $('#btn-version-actualizar').disabled = true;
+  // Se renuevan los archivos guardados por el navegador para que la recarga no use los viejos.
+  await Promise.allSettled(['./', 'app.js', 'styles.css'].map((f) => fetch(f, { cache: 'reload' })));
+  location.reload();
 }
 
 // ---------- Inicio ----------
@@ -1208,6 +1257,13 @@ $('#gastos-meses').addEventListener('click', (ev) => {
   if (b) elegirMes(Number(b.dataset.mes));
 });
 window.addEventListener('scroll', ocultarGlobo, { passive: true });
+
+$('#version').textContent = VERSION;
+$('#btn-version-actualizar').addEventListener('click', actualizarVersion);
+$('#btn-version-despues').addEventListener('click', () => {
+  versionPospuesta = Number($('#version-nueva').dataset.version);
+  $('#version-nueva').hidden = true;
+});
 
 $('#btn-instalar').addEventListener('click', instalar);
 $('#btn-cerrar-instalar').addEventListener('click', () => $('#dialogo-instalar').close());
