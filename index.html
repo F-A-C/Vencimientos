@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vencimientos</title>
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+  <link rel="apple-touch-icon" href="iconos/icono-apple.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,6 +17,7 @@
       <p class="subtitulo">Facturas, tarjetas, impuestos, documentos, licencias y más</p>
     </div>
     <div class="topbar-actions">
+      <button type="button" id="btn-instalar" class="btn btn-ghost">Instalar app</button>
       <button type="button" id="btn-avisos" class="btn btn-ghost">🔔 Activar avisos</button>
       <button type="button" id="btn-copia" class="btn btn-ghost">Copia de seguridad</button>
       <button type="button" id="btn-nuevo" class="btn btn-primary">+ Nuevo</button>
@@ -51,6 +56,11 @@
       </div>
     </section>
 
+    <div class="vistas" role="group" aria-label="Vista">
+      <button type="button" class="btn" data-vista="lista" aria-pressed="true">Lista</button>
+      <button type="button" class="btn" data-vista="calendario" aria-pressed="false">Calendario</button>
+    </div>
+
     <section class="filtros" aria-label="Filtros">
       <input type="search" id="filtro-texto" placeholder="Buscar…">
       <select id="filtro-estado">
@@ -67,8 +77,25 @@
       </select>
     </section>
 
+    <section id="calendario" aria-label="Calendario" hidden>
+      <div class="cal-barra">
+        <h2 id="cal-titulo" aria-live="polite"></h2>
+        <div class="cal-navegar">
+          <button type="button" id="btn-mes-anterior" class="btn btn-sm" aria-label="Mes anterior">‹</button>
+          <button type="button" id="btn-mes-hoy" class="btn btn-sm">Hoy</button>
+          <button type="button" id="btn-mes-siguiente" class="btn btn-sm" aria-label="Mes siguiente">›</button>
+        </div>
+      </div>
+      <div class="cal-semana" aria-hidden="true">
+        <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+      </div>
+      <div id="cal-dias" class="cal-dias"></div>
+      <h3 id="cal-dia-titulo"></h3>
+      <p id="cal-previstos" class="cal-previstos" hidden></p>
+    </section>
+
     <section aria-label="Listado">
-      <table class="tabla">
+      <table class="tabla" id="tabla">
         <thead>
           <tr>
             <th>Vence</th>
@@ -190,6 +217,22 @@
         <button type="button" id="btn-desactivar-avisos" class="btn btn-ghost">Desactivar</button>
         <button type="button" id="btn-probar-avisos" class="btn btn-ghost">Probar</button>
         <button type="button" id="btn-activar-avisos" class="btn btn-primary">Activar avisos</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dialogo-instalar" aria-labelledby="instalar-titulo">
+    <div class="copia">
+      <h2 id="instalar-titulo">Instalar la app</h2>
+      <p>Si ya la instalaste, abrila desde su ícono. Si no, se instala desde el menú del navegador:</p>
+      <ul>
+        <li><strong>Chrome o Edge en la PC:</strong> el ícono de instalar en la barra de direcciones, o el menú y “Instalar”.</li>
+        <li><strong>Android:</strong> menú de Chrome y “Agregar a la pantalla principal”.</li>
+        <li><strong>iPhone o iPad:</strong> botón Compartir y “Agregar a inicio”. Ahí la app empieza vacía: para pasar tus datos, usá una copia de seguridad.</li>
+      </ul>
+      <p class="ayuda">Hace falta abrir la página desde http://localhost o una dirección https. Firefox en la PC puede no ofrecer la instalación.</p>
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-cerrar-instalar" class="btn btn-ghost">Cerrar</button>
       </div>
     </div>
   </dialog>

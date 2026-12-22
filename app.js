@@ -4,6 +4,7 @@ const CLAVE = 'vencimientos.v1';
 const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
 const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
+const CLAVE_VISTA = 'vencimientos.vista';       // 'lista' o 'calendario'
 const MINUTOS_ENTRE_REVISIONES = 30;
 const DIAS_ENTRE_COPIAS = 30;
 const DIAS_POSPONER_COPIA = 7;
@@ -46,6 +47,8 @@ const formatoMoneda = new Intl.NumberFormat('es-AR', { style: 'currency', curren
 const formatoFecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 let items = cargar();
+let vista = localStorage.getItem(CLAVE_VISTA) === 'calendario' ? 'calendario' : 'lista';
+let diaElegido = hoyISO(); // día marcado en el calendario; su mes es el que se muestra
 let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
 
 // ---------- Datos ----------
@@ -158,7 +161,7 @@ function render() {
   renderRecordatorioCopia();
   renderResumen();
   renderCategorias();
-  renderLista();
+  renderVista();
 }
 
 function renderResumen() {
@@ -234,8 +237,22 @@ function boton(texto, accion, id, titulo) {
   return b;
 }
 
-function renderLista() {
-  const lista = filtrados();
+// Dibuja la vista elegida. El calendario usa la misma tabla para mostrar el día marcado.
+function renderVista() {
+  const enCalendario = vista === 'calendario';
+  for (const b of document.querySelectorAll('[data-vista]')) b.setAttribute('aria-pressed', b.dataset.vista === vista);
+  $('#calendario').hidden = !enCalendario;
+  let lista = filtrados();
+  if (enCalendario) {
+    renderCalendario(lista);
+    lista = lista.filter((it) => it.fecha === diaElegido);
+  }
+  renderLista(lista);
+  $('#tabla').hidden = enCalendario && lista.length === 0;
+  $('#vacio').textContent = enCalendario ? 'No hay vencimientos este día.' : 'No hay vencimientos para mostrar.';
+}
+
+function renderLista(lista) {
   const tbody = $('#lista');
   tbody.replaceChildren();
   $('#vacio').hidden = lista.length > 0;
@@ -307,15 +324,128 @@ function renderLista() {
   }
 }
 
+// ---------- Calendario ----------
+
+const formatoMes = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' });
+const formatoDia = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+const MAX_POR_DIA = 3;
+
+function conMayuscula(texto) {
+  return texto[0].toUpperCase() + texto.slice(1);
+}
+
+// Próximas repeticiones que todavía no existen: se crean recién al resolver la actual.
+function previstosDelMes(lista, mes) {
+  const previstos = [];
+  for (const item of lista) {
+    const rep = REPETICIONES[item.repeticion];
+    if (!rep || item.pagado || item.siguienteCreado) continue;
+    let fecha = sumarMeses(item.fecha, rep.meses);
+    while (fecha.slice(0, 7) < mes) fecha = sumarMeses(fecha, rep.meses);
+    if (fecha.slice(0, 7) === mes) previstos.push({ item, fecha });
+  }
+  return previstos;
+}
+
+function agruparPorFecha(lista) {
+  const grupos = new Map();
+  for (const x of lista) grupos.set(x.fecha, [...(grupos.get(x.fecha) || []), x]);
+  return grupos;
+}
+
+function renderCalendario(lista) {
+  const mes = diaElegido.slice(0, 7);
+  const primero = deISO(`${mes}-01`);
+  const cantidadDias = new Date(primero.getFullYear(), primero.getMonth() + 1, 0).getDate();
+  const porDia = agruparPorFecha(lista);
+  const previstos = agruparPorFecha(previstosDelMes(lista, mes));
+  const hoy = hoyISO();
+
+  $('#cal-titulo').textContent = conMayuscula(formatoMes.format(primero));
+
+  const celdas = [];
+  for (let n = 1; n <= cantidadDias; n++) {
+    const fecha = `${mes}-${String(n).padStart(2, '0')}`;
+    const delDia = porDia.get(fecha) || [];
+    const previstosDia = previstos.get(fecha) || [];
+    const eventos = [
+      ...delDia.map((it) => {
+        const e = estadoDe(it);
+        return { texto: `${tipoDe(it).icono} ${it.descripcion}`, clase: `estado-${e === 'hoy' ? 'vencido' : e}` };
+      }),
+      ...previstosDia.map(({ item }) => ({ texto: `${tipoDe(item).icono} ${item.descripcion}`, clase: 'evento-previsto' })),
+    ];
+
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cal-dia';
+    b.dataset.fecha = fecha;
+    b.setAttribute('aria-pressed', fecha === diaElegido);
+    if (fecha === hoy) {
+      b.classList.add('es-hoy');
+      b.setAttribute('aria-current', 'date');
+    }
+    b.setAttribute('aria-label', formatoDia.format(deISO(fecha)) +
+      (delDia.length ? `, ${plural(delDia.length, 'vencimiento', 'vencimientos')}` : '') +
+      (previstosDia.length ? `, ${plural(previstosDia.length, 'previsto', 'previstos')}` : ''));
+    // La semana empieza el lunes.
+    if (n === 1) b.style.gridColumnStart = ((primero.getDay() + 6) % 7) + 1;
+
+    const numero = document.createElement('span');
+    numero.className = 'cal-numero';
+    numero.textContent = n;
+    b.append(numero);
+    for (const ev of eventos.slice(0, MAX_POR_DIA)) {
+      const s = document.createElement('span');
+      s.className = `evento ${ev.clase}`;
+      s.textContent = ev.texto;
+      b.append(s);
+    }
+    if (eventos.length > MAX_POR_DIA) {
+      const s = document.createElement('span');
+      s.className = 'cal-mas';
+      s.textContent = `+${eventos.length - MAX_POR_DIA}`;
+      b.append(s);
+    }
+    celdas.push(b);
+  }
+  $('#cal-dias').replaceChildren(...celdas);
+
+  $('#cal-dia-titulo').textContent = conMayuscula(formatoDia.format(deISO(diaElegido)));
+  const previstosElegido = previstos.get(diaElegido) || [];
+  $('#cal-previstos').hidden = previstosElegido.length === 0;
+  $('#cal-previstos').textContent =
+    `Previsto por repetición: ${previstosElegido.map(({ item }) => item.descripcion).join(', ')}. Se crea al resolver el anterior.`;
+}
+
+function cambiarVista(nueva) {
+  vista = nueva;
+  localStorage.setItem(CLAVE_VISTA, vista);
+  renderVista();
+}
+
+function moverMes(meses) {
+  const mes = sumarMeses(`${diaElegido.slice(0, 7)}-01`, meses);
+  const hoy = hoyISO();
+  diaElegido = mes.slice(0, 7) === hoy.slice(0, 7) ? hoy : mes;
+  renderVista();
+}
+
+function elegirDia(fecha) {
+  diaElegido = fecha;
+  renderVista();
+  $(`.cal-dia[data-fecha="${fecha}"]`).focus({ preventScroll: true }); // la grilla se volvió a dibujar
+}
+
 // ---------- Formulario ----------
 
-function abrirFormulario(item, { titulo, renovarDe } = {}) {
+function abrirFormulario(item, { titulo, renovarDe, fecha } = {}) {
   renovandoId = renovarDe || null;
   $('#dialogo-titulo').textContent = titulo || (item?.id ? 'Editar vencimiento' : 'Nuevo vencimiento');
   $('#campo-id').value = item?.id || '';
   $('#campo-tipo').value = item?.tipo || TIPO_DEFECTO;
   $('#campo-descripcion').value = item?.descripcion || '';
-  $('#campo-fecha').value = item?.fecha || hoyISO();
+  $('#campo-fecha').value = item?.fecha || fecha || hoyISO();
   $('#campo-monto').value = item?.monto ?? '';
   $('#campo-categoria').value = item?.categoria || '';
   $('#campo-repeticion').value = item?.repeticion || '';
@@ -729,6 +859,25 @@ async function probarAvisos() {
   }
 }
 
+// ---------- Instalación ----------
+
+let pedidoInstalar = null; // permiso del navegador para ofrecer la instalación
+
+function renderInstalar() {
+  const instalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('#btn-instalar').hidden = instalada;
+}
+
+async function instalar() {
+  if (!pedidoInstalar) {
+    $('#dialogo-instalar').showModal();
+    return;
+  }
+  const pedido = pedidoInstalar;
+  pedidoInstalar = null; // cada pedido se puede usar una sola vez
+  await pedido.prompt();
+}
+
 // ---------- Inicio ----------
 
 function llenarSelects() {
@@ -746,7 +895,9 @@ function llenarSelects() {
 
 llenarSelects();
 
-$('#btn-nuevo').addEventListener('click', () => abrirFormulario(null));
+$('#btn-nuevo').addEventListener('click', () => {
+  abrirFormulario(null, { fecha: vista === 'calendario' ? diaElegido : '' });
+});
 $('#btn-cancelar').addEventListener('click', () => { renovandoId = null; $('#dialogo').close(); });
 $('#dialogo').addEventListener('cancel', () => { renovandoId = null; });
 $('#formulario').addEventListener('submit', guardarFormulario);
@@ -758,10 +909,10 @@ $('#lista').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-accion]');
   if (b) accionLista(b.dataset.accion, b.dataset.id);
 });
-$('#filtro-texto').addEventListener('input', renderLista);
-$('#filtro-estado').addEventListener('change', renderLista);
-$('#filtro-tipo').addEventListener('change', renderLista);
-$('#filtro-categoria').addEventListener('change', renderLista);
+$('#filtro-texto').addEventListener('input', renderVista);
+$('#filtro-estado').addEventListener('change', renderVista);
+$('#filtro-tipo').addEventListener('change', renderVista);
+$('#filtro-categoria').addEventListener('change', renderVista);
 $('#btn-copia').addEventListener('click', abrirCopia);
 $('#btn-cerrar-copia').addEventListener('click', () => $('#dialogo-copia').close());
 $('#btn-descargar-copia').addEventListener('click', () => {
@@ -803,8 +954,31 @@ $('#btn-desactivar-avisos').addEventListener('click', () => {
   mensajeAvisos('Avisos desactivados.');
 });
 
+for (const b of document.querySelectorAll('[data-vista]')) {
+  b.addEventListener('click', () => cambiarVista(b.dataset.vista));
+}
+$('#btn-mes-anterior').addEventListener('click', () => moverMes(-1));
+$('#btn-mes-siguiente').addEventListener('click', () => moverMes(1));
+$('#btn-mes-hoy').addEventListener('click', () => elegirDia(hoyISO()));
+$('#cal-dias').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.cal-dia');
+  if (b) elegirDia(b.dataset.fecha);
+});
+
+$('#btn-instalar').addEventListener('click', instalar);
+$('#btn-cerrar-instalar').addEventListener('click', () => $('#dialogo-instalar').close());
+window.addEventListener('beforeinstallprompt', (ev) => {
+  ev.preventDefault();
+  pedidoInstalar = ev;
+});
+window.addEventListener('appinstalled', () => { $('#btn-instalar').hidden = true; });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('La app no va a funcionar sin conexión', e));
+}
+
 render();
 renderAvisos();
+renderInstalar();
 revisarPeriodicamente();
 setInterval(revisarPeriodicamente, MINUTOS_ENTRE_REVISIONES * 60000);
 document.addEventListener('visibilitychange', () => {

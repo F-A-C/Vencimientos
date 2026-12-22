@@ -169,6 +169,49 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 [hidden] { display: none !important; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.vistas { display: flex; margin-bottom: 12px; }
+.vistas .btn { border-radius: 0; }
+.vistas .btn:first-child { border-radius: 8px 0 0 8px; }
+.vistas .btn:last-child { border-radius: 0 8px 8px 0; border-left: none; }
+.vistas .btn[aria-pressed="true"] { background: var(--primario); border-color: var(--primario); color: #fff; }
+
+.cal-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; }
+.cal-barra h2 { margin: 0; font-size: 1.2rem; }
+.cal-navegar { display: flex; gap: 6px; }
+.cal-semana, .cal-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-semana { margin-bottom: 4px; color: var(--suave); font-size: 0.8rem; text-align: center; }
+.cal-dia {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 92px;
+  padding: 6px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cal-dia:hover { border-color: var(--suave); }
+.cal-dia[aria-pressed="true"] { border-color: var(--primario); box-shadow: inset 0 0 0 1px var(--primario); }
+.cal-numero { font-size: 0.85rem; min-width: 24px; line-height: 24px; align-self: flex-start; text-align: center; }
+.es-hoy .cal-numero { background: var(--primario); color: #fff; border-radius: 999px; font-weight: 700; }
+.evento {
+  width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evento-previsto { color: var(--suave); box-shadow: inset 0 0 0 1px var(--borde); }
+.cal-mas { color: var(--suave); font-size: 0.75rem; }
+#cal-dia-titulo { margin: 20px 0 8px; font-size: 1rem; }
+.cal-previstos { margin: 0 0 8px; color: var(--suave); font-size: 0.9rem; }
+
 .recordatorio {
   display: flex;
   flex-wrap: wrap;
@@ -210,8 +253,15 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 
 @media (max-width: 700px) {
   main { padding: 16px; }
+  .cal-dia { min-height: 56px; padding: 4px; flex-flow: row wrap; align-content: flex-start; }
+  .cal-numero { flex: 0 0 100%; text-align: left; }
+  .es-hoy .cal-numero { flex: 0 0 24px; margin-right: 100%; text-align: center; }
+  .evento { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; background: currentColor; }
+  .evento-previsto { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+  .cal-mas { font-size: 0.65rem; line-height: 8px; }
   .fila { grid-template-columns: 1fr; }
   .tabla thead { display: none; }
+  .tabla { border-collapse: separate; }
   .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; width: 100%; }
   .tabla tr { border-bottom: 1px solid var(--borde); padding: 8px 0; }
   .tabla td { border: none; padding: 4px 12px; }

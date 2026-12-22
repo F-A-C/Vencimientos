@@ -1,7 +1,51 @@
 'use strict';
 
-// Solo se usa para mostrar los avisos (en Android es obligatorio) y abrir la app al tocarlos.
-// No guarda archivos en caché.
+// Permite instalar la app, usarla sin conexión y mostrar los avisos.
+// Siempre se pide primero la versión del servidor; la copia guardada se usa solo si no responde.
+
+const PREFIJO = 'vencimientos-app-';
+const CACHE = `${PREFIJO}1`;
+const ARCHIVOS = [
+  './', 'styles.css', 'app.js', 'manifest.json',
+  'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-apple.png',
+];
+
+self.addEventListener('install', (ev) => {
+  ev.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(ARCHIVOS.map((a) => new Request(a, { cache: 'no-cache' })));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (ev) => {
+  ev.waitUntil((async () => {
+    // Otras páginas del mismo dominio pueden tener sus cachés: solo se borran los de esta app.
+    const viejos = (await caches.keys()).filter((c) => c.startsWith(PREFIJO) && c !== CACHE);
+    await Promise.all(viejos.map((c) => caches.delete(c)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (ev) => {
+  const pedido = ev.request;
+  if (pedido.method !== 'GET' || !pedido.url.startsWith(self.registration.scope)) return;
+  ev.respondWith(responder(ev));
+});
+
+async function responder(ev) {
+  const cache = await caches.open(CACHE);
+  try {
+    const respuesta = await fetch(ev.request, { cache: 'no-cache' });
+    if (respuesta.ok) ev.waitUntil(cache.put(ev.request, respuesta.clone()));
+    return respuesta;
+  } catch (error) {
+    const guardada = await cache.match(ev.request, { ignoreSearch: true })
+      || (ev.request.mode === 'navigate' && await cache.match('./'));
+    if (guardada) return guardada;
+    throw error;
+  }
+}
 
 self.addEventListener('notificationclick', (ev) => {
   ev.notification.close();

@@ -16,6 +16,8 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - Búsqueda y filtros por estado, tipo y grupo.
 - Vencimientos que se repiten (mensual, bimestral, trimestral, semestral, anual o cada 2, 3, 5 o 10 años): al marcar uno como pagado se crea el siguiente.
 - Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
+- **Vista de calendario**: el mes completo con los vencimientos de cada día. Al tocar un día se ven sus vencimientos y **+ Nuevo** propone esa fecha. Las próximas repeticiones aparecen como previstas.
+- **App instalable** en la PC y el celular con **Instalar app**: se abre en su propia ventana y funciona sin conexión.
 - **Avisos en el navegador** (opcionales): una notificación cuando un vencimiento entra en "Por vencer", el día anterior, el mismo día y cuando ya venció.
   - Llegan solo mientras la app está abierta en alguna pestaña; si estaba cerrada, avisa al abrirla.
   - Se activan por separado en cada navegador. Necesitan `http://localhost` o una dirección `https`.
@@ -31,6 +33,12 @@ En el `localStorage` del navegador. Eso significa que:
 
 - Cada navegador y cada dispositivo tiene sus propios datos. Para pasarlos a otro, descargá una copia y restaurala ahí.
 - Si borrás los datos del navegador, se pierden. Usá **Copia de seguridad** para descargar un archivo y guardalo en otro lugar.
+
+## Archivos
+
+- `index.html`, `styles.css`, `app.js`: la app.
+- `manifest.json` e `iconos/`: nombre e íconos de la app instalada.
+- `sw.js`: uso sin conexión y avisos. Si agregás un archivo que la app necesita, sumalo a la lista `ARCHIVOS` y subí el número de `CACHE`.
 
 ## Publicar en GitHub Pages
 
