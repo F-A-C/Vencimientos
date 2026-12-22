@@ -20,7 +20,7 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - **Vista de calendario**: el mes completo con los vencimientos de cada día. Al tocar un día se ven sus vencimientos y **+ Nuevo** propone esa fecha. Las próximas repeticiones aparecen como previstas.
 - **Resumen de gastos**: totales del año o de un mes, separados en pagado y sin pagar, con gráficos por mes y por tipo y una tabla con el detalle. Lo pagado cuenta en el mes en que se pagó; lo que falta pagar, en el mes en que vence.
 - **App instalable** en la PC y el celular con **Instalar app**: se abre en su propia ventana y funciona sin conexión.
-- **Número de versión** al pie y aviso cuando hay una nueva. En la página publicada se actualiza con un botón; en XAMPP, con `git pull`.
+- **Número de versión** al lado del nombre y aviso cuando hay una nueva. En la página publicada se actualiza con un botón; en XAMPP, con `git pull`.
 - **Avisos en el navegador** (opcionales): una notificación cuando un vencimiento entra en "Por vencer", el día anterior, el mismo día y cuando ya venció.
   - Llegan solo mientras la app está abierta en alguna pestaña; si estaba cerrada, avisa al abrirla.
   - Se activan por separado en cada navegador. Necesitan `http://localhost` o una dirección `https`.

@@ -56,6 +56,7 @@ body {
   border-bottom: 1px solid var(--borde);
 }
 .topbar h1 { margin: 0; font-size: 1.4rem; }
+.version { color: var(--suave); font-size: 0.9rem; font-weight: 400; white-space: nowrap; }
 .subtitulo { margin: 2px 0 0; color: var(--suave); font-size: 0.9rem; }
 .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
