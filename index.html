@@ -13,6 +13,7 @@
       <p class="subtitulo">Facturas, tarjetas, impuestos, documentos, licencias y más</p>
     </div>
     <div class="topbar-actions">
+      <button type="button" id="btn-avisos" class="btn btn-ghost">🔔 Activar avisos</button>
       <button type="button" id="btn-copia" class="btn btn-ghost">Copia de seguridad</button>
       <button type="button" id="btn-nuevo" class="btn btn-primary">+ Nuevo</button>
     </div>
@@ -173,6 +174,22 @@
           <button type="button" id="btn-cancelar-restaurar" class="btn btn-ghost">Cancelar</button>
           <button type="button" id="btn-restaurar" class="btn btn-primary">Restaurar</button>
         </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dialogo-avisos" aria-labelledby="avisos-titulo">
+    <div class="copia">
+      <h2 id="avisos-titulo">Avisos en el navegador</h2>
+      <p id="avisos-mensaje" class="copia-mensaje" role="status" hidden></p>
+      <p id="avisos-estado"></p>
+      <p class="ayuda">Te avisa una vez cuando un vencimiento entra en “Por vencer”, el día anterior, el mismo día y cuando ya venció.</p>
+      <p class="ayuda">Los avisos llegan solo mientras la app está abierta en alguna pestaña, aunque esté minimizada. Si estaba cerrada, te avisa al abrirla.</p>
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-cerrar-avisos" class="btn btn-ghost">Cerrar</button>
+        <button type="button" id="btn-desactivar-avisos" class="btn btn-ghost">Desactivar</button>
+        <button type="button" id="btn-probar-avisos" class="btn btn-ghost">Probar</button>
+        <button type="button" id="btn-activar-avisos" class="btn btn-primary">Activar avisos</button>
       </div>
     </div>
   </dialog>

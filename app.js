@@ -3,6 +3,8 @@
 const CLAVE = 'vencimientos.v1';
 const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
+const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
+const MINUTOS_ENTRE_REVISIONES = 30;
 const DIAS_ENTRE_COPIAS = 30;
 const DIAS_POSPONER_COPIA = 7;
 
@@ -592,6 +594,141 @@ function deshacerRestauracion() {
   mensajeCopia('Listo: volviste a la lista anterior.');
 }
 
+// ---------- Avisos ----------
+
+const TEXTO_ETAPA = { vencido: 'ya venció', hoy: 'vence hoy', manana: 'vence mañana' };
+let diaMostrado = hoyISO();
+let revisando = false;
+
+function infoAvisos() {
+  const info = leerObjeto(CLAVE_AVISOS) || {};
+  const avisados = info.avisados && typeof info.avisados === 'object' ? info.avisados : {};
+  return { activo: info.activo === true, avisados };
+}
+
+function guardarInfoAvisos(cambios) {
+  localStorage.setItem(CLAVE_AVISOS, JSON.stringify({ ...infoAvisos(), ...cambios }));
+}
+
+// 'incompatible', 'bloqueado', 'activo' o 'inactivo'
+function estadoAvisos() {
+  if (!('Notification' in window) || !window.isSecureContext) return 'incompatible';
+  if (Notification.permission === 'denied') return 'bloqueado';
+  return infoAvisos().activo && Notification.permission === 'granted' ? 'activo' : 'inactivo';
+}
+
+// Etapa por la que corresponde avisar, o '' si todavía falta.
+function etapaAviso(item) {
+  const estado = estadoDe(item);
+  if (estado === 'pagado' || estado === 'pendiente') return '';
+  return estado === 'proximo' && diasHasta(item.fecha) === 1 ? 'manana' : estado;
+}
+
+function textoAviso({ item, etapa }) {
+  return `${item.descripcion}: ${TEXTO_ETAPA[etapa] || `vence ${textoDias(item)}`}`;
+}
+
+async function mostrarNotificacion(titulo, cuerpo) {
+  const opciones = { body: cuerpo, tag: 'vencimientos', renotify: true, lang: 'es' };
+  let registro = null;
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    registro = await navigator.serviceWorker.ready;
+  } catch {
+    // Sin service worker (por ejemplo, abriendo el archivo directamente) se usa el aviso simple.
+  }
+  if (registro) return registro.showNotification(titulo, opciones);
+  const n = new Notification(titulo, opciones);
+  n.onclick = () => { window.focus(); n.close(); };
+}
+
+// Avisa en una sola notificación lo que cambió de etapa desde el último aviso. Devuelve cuántos avisó.
+async function revisarAvisos() {
+  if (revisando || estadoAvisos() !== 'activo') return 0;
+  revisando = true;
+  try {
+    const { avisados } = infoAvisos();
+    const vigentes = {};
+    const nuevos = [];
+    // Se leen los datos guardados porque pueden haber cambiado en otra pestaña.
+    for (const item of cargar().sort((x, y) => x.fecha.localeCompare(y.fecha))) {
+      const etapa = etapaAviso(item);
+      if (!etapa) continue;
+      vigentes[item.id] = `${item.fecha}|${etapa}`;
+      if (avisados[item.id] !== vigentes[item.id]) nuevos.push({ item, etapa });
+    }
+    if (nuevos.length) {
+      const lineas = nuevos.slice(0, 4).map(textoAviso);
+      if (nuevos.length > 4) lineas.push(`y ${nuevos.length - 4} más`);
+      await mostrarNotificacion(
+        nuevos.length === 1 ? 'Tenés un vencimiento' : `Tenés ${nuevos.length} vencimientos`,
+        lineas.join('\n'),
+      );
+    }
+    guardarInfoAvisos({ avisados: vigentes });
+    return nuevos.length;
+  } finally {
+    revisando = false;
+  }
+}
+
+function revisarPeriodicamente() {
+  if (diaMostrado !== hoyISO()) {
+    diaMostrado = hoyISO();
+    render(); // cambió el día con la app abierta: se actualizan los estados
+  }
+  revisarAvisos().catch((e) => console.error('No se pudo mostrar el aviso', e));
+}
+
+function mensajeAvisos(texto, esError = false) {
+  const p = $('#avisos-mensaje');
+  p.textContent = texto;
+  p.hidden = !texto;
+  p.classList.toggle('es-error', esError);
+}
+
+function renderAvisos() {
+  const estado = estadoAvisos();
+  $('#btn-avisos').textContent = estado === 'activo' ? '🔔 Avisos activados' : '🔔 Activar avisos';
+  $('#avisos-estado').textContent = {
+    activo: 'Los avisos están activados en este navegador.',
+    inactivo: 'Los avisos están desactivados. Al activarlos, el navegador te va a pedir permiso.',
+    bloqueado: 'El navegador tiene bloqueadas las notificaciones de esta página. Permitilas desde el ícono que está a la izquierda de la dirección y recargá la página.',
+    incompatible: 'Este navegador no permite avisos en esta página. Probá desde http://localhost o una dirección https. En iPhone y iPad, primero hay que agregar la página a la pantalla de inicio.',
+  }[estado];
+  $('#btn-activar-avisos').hidden = estado !== 'inactivo';
+  $('#btn-desactivar-avisos').hidden = estado !== 'activo';
+  $('#btn-probar-avisos').hidden = estado !== 'activo';
+}
+
+async function activarAvisos() {
+  mensajeAvisos('');
+  const permiso = await Notification.requestPermission();
+  if (permiso !== 'granted') {
+    renderAvisos();
+    if (permiso === 'default') mensajeAvisos('No se activaron: falta aceptar el permiso del navegador.', true);
+    return;
+  }
+  guardarInfoAvisos({ activo: true, avisados: {} });
+  renderAvisos();
+  try {
+    const cantidad = await revisarAvisos();
+    if (!cantidad) await mostrarNotificacion('Avisos activados', 'No tenés nada vencido ni por vencer.');
+    mensajeAvisos('Listo. Te mandamos un primer aviso: si no lo ves, revisá las notificaciones de Windows o del celular.');
+  } catch {
+    mensajeAvisos('El navegador no pudo mostrar el aviso.', true);
+  }
+}
+
+async function probarAvisos() {
+  try {
+    await mostrarNotificacion('Aviso de prueba', 'Así vas a ver los avisos de tus vencimientos.');
+    mensajeAvisos('Aviso de prueba enviado. Si no lo ves, revisá las notificaciones de Windows o del celular.');
+  } catch {
+    mensajeAvisos('El navegador no pudo mostrar el aviso.', true);
+  }
+}
+
 // ---------- Inicio ----------
 
 function llenarSelects() {
@@ -652,4 +789,24 @@ $('#input-importar').addEventListener('change', (ev) => {
   ev.target.value = '';
 });
 
+$('#btn-avisos').addEventListener('click', () => {
+  mensajeAvisos('');
+  renderAvisos();
+  $('#dialogo-avisos').showModal();
+});
+$('#btn-cerrar-avisos').addEventListener('click', () => $('#dialogo-avisos').close());
+$('#btn-activar-avisos').addEventListener('click', activarAvisos);
+$('#btn-probar-avisos').addEventListener('click', probarAvisos);
+$('#btn-desactivar-avisos').addEventListener('click', () => {
+  guardarInfoAvisos({ activo: false });
+  renderAvisos();
+  mensajeAvisos('Avisos desactivados.');
+});
+
 render();
+renderAvisos();
+revisarPeriodicamente();
+setInterval(revisarPeriodicamente, MINUTOS_ENTRE_REVISIONES * 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) revisarPeriodicamente();
+});

@@ -16,6 +16,9 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - Búsqueda y filtros por estado, tipo y grupo.
 - Vencimientos que se repiten (mensual, bimestral, trimestral, semestral, anual o cada 2, 3, 5 o 10 años): al marcar uno como pagado se crea el siguiente.
 - Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
+- **Avisos en el navegador** (opcionales): una notificación cuando un vencimiento entra en "Por vencer", el día anterior, el mismo día y cuando ya venció.
+  - Llegan solo mientras la app está abierta en alguna pestaña; si estaba cerrada, avisa al abrirla.
+  - Se activan por separado en cada navegador. Necesitan `http://localhost` o una dirección `https`.
 - **Copia de seguridad**: descarga todos los vencimientos en un archivo JSON y permite restaurarlos.
   - Al restaurar se elige entre agregar los que faltan o reemplazar todo, y la última restauración se puede deshacer.
   - Si hay cambios y pasaron 30 días desde la última copia (o nunca se hizo una), aparece un recordatorio.
