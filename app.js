@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 10;
+const VERSION = 11;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -63,6 +63,7 @@ let diaElegido = hoyISO(); // día marcado en el calendario; su mes es el que se
 let anioGastos = new Date().getFullYear();
 let monedaGastos = 'ARS';
 let mesGastos = null; // de 0 a 11, o null para todo el año
+let alGuardar = null; // lo usa sync.js para enterarse de los cambios
 let pagandoId = null; // id del vencimiento que se está pagando
 let restaurar = null; // función que deshace la última acción
 let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
@@ -102,6 +103,7 @@ function normalizar(d) {
     fechaPago: d.pagado && /^\d{4}-\d{2}-\d{2}$/.test(d.fechaPago) ? d.fechaPago : '',
     siguienteCreado: !!d.siguienteCreado,
     serie: typeof d.serie === 'string' ? d.serie : '', // id del primero de la serie, para el calendario externo
+    modificado: Number(d.modificado) > 0 ? Number(d.modificado) : 0,
   };
 }
 
@@ -115,9 +117,31 @@ function cargar() {
 }
 
 function guardar() {
+  // Se anota cuándo cambió cada uno para saber cuál es el más nuevo al sincronizar.
+  const anteriores = new Map(cargar().map((x) => [x.id, x]));
+  for (const it of items) if (!mismoContenido(it, anteriores.get(it.id))) it.modificado = Date.now();
   localStorage.setItem(CLAVE, JSON.stringify(items));
   guardarInfoCopia({ cambios: true });
   ocultarDeshacer();
+  alGuardar?.();
+}
+
+function mismoContenido(a, b) {
+  const texto = (x) => (x ? JSON.stringify({ ...normalizar(x), modificado: 0 }) : '');
+  return texto(a) === texto(b);
+}
+
+// Combina dos listas que partieron de la misma base. Lo que cambió en un solo lado se toma de ese lado.
+// Si cambió en los dos, queda el más nuevo, y entre editar y borrar gana editar.
+function fusionar(base, local, remoto) {
+  const [b, l, r] = [base, local, remoto].map((lista) => new Map(lista.map((x) => [x.id, x])));
+  const elegir = (id) => {
+    if (mismoContenido(l.get(id), b.get(id))) return r.get(id);
+    if (mismoContenido(r.get(id), b.get(id))) return l.get(id);
+    if (!l.has(id) || !r.has(id)) return l.get(id) || r.get(id);
+    return l.get(id).modificado > r.get(id).modificado ? l.get(id) : r.get(id);
+  };
+  return [...new Set([...l.keys(), ...r.keys()])].map(elegir).filter(Boolean);
 }
 
 function dinero(monto, moneda, formato = 'exacto') {
@@ -826,14 +850,16 @@ function guardarFormulario() {
   };
   if (!datos.descripcion || !datos.fecha) return;
 
-  if (id) {
-    const it = items.find((x) => x.id === id);
+  const editado = id && items.find((x) => x.id === id);
+  if (editado) {
+    const it = editado;
     const yaEstabaPagado = it.pagado;
     if (yaEstabaPagado && !datos.pagado) quitarSiguiente(it);
     Object.assign(it, datos);
     if (!yaEstabaPagado && datos.pagado) crearSiguiente(it);
   } else {
-    const it = { id: nuevoId(), ...datos, siguienteCreado: false, serie: '' };
+    // Conserva el id si se borró en otro dispositivo mientras se editaba acá.
+    const it = { id: id || nuevoId(), ...datos, siguienteCreado: false, serie: '' };
     items.push(it);
     if (renovandoId) {
       // El vencimiento anterior queda como renovado y ya tiene su reemplazo.
@@ -858,7 +884,10 @@ function crearSiguiente(item) {
   const rep = REPETICIONES[item.repeticion];
   if (!rep || item.siguienteCreado) return;
   const fecha = sumarMeses(item.fecha, rep.meses);
-  items.push({ ...item, id: nuevoId(), fecha, pagado: false, fechaPago: '', siguienteCreado: false, serie: item.serie || item.id });
+  const serie = item.serie || item.id;
+  // El mismo id en todos los dispositivos evita que aparezca repetido si se paga en dos a la vez.
+  const id = `${serie}_${fecha}`;
+  items.push({ ...item, id: items.some((x) => x.id === id) ? nuevoId() : id, fecha, pagado: false, fechaPago: '', siguienteCreado: false, serie });
   item.siguienteCreado = true;
 }
 
@@ -943,8 +972,10 @@ function conDeshacer(texto, cambio) {
   cambio();
   guardar();
   render();
+  const posteriores = structuredClone(items);
   restaurar = () => {
-    items = previos;
+    // Solo se revierte esta acción: lo que haya llegado después de otro dispositivo se conserva.
+    items = fusionar(posteriores, items, previos);
     guardar();
     render();
   };
@@ -1394,7 +1425,7 @@ function avisarVersion(nueva, alcanzaConRecargar) {
 async function actualizarVersion() {
   $('#btn-version-actualizar').disabled = true;
   // Se renuevan los archivos guardados por el navegador para que la recarga no use los viejos.
-  await Promise.allSettled(['./', 'app.js', 'styles.css'].map((f) => fetch(f, { cache: 'reload' })));
+  await Promise.allSettled(['./', 'app.js', 'styles.css', 'sync.js', 'firebase-config.js'].map((f) => fetch(f, { cache: 'reload' })));
   location.reload();
 }
 
@@ -1544,6 +1575,12 @@ renderAvisos();
 renderInstalar();
 revisarPeriodicamente();
 setInterval(revisarPeriodicamente, MINUTOS_ENTRE_REVISIONES * 60000);
+// Otra pestaña cambió los datos.
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== CLAVE && ev.key !== null) return;
+  items = cargar();
+  render();
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) revisarPeriodicamente();
 });

@@ -42,8 +42,20 @@ En el `localStorage` del navegador. Eso significa que:
 - Cada navegador y cada dispositivo tiene sus propios datos. Para pasarlos a otro, descargá una copia y restaurala ahí.
 - Si borrás los datos del navegador, se pierden. Usá **Copia de seguridad** para descargar un archivo y guardalo en otro lugar.
 
+## Cuentas y sincronización
+
+Es opcional: sin `firebase-config.js` configurado, la app no ofrece cuentas y todo queda en el navegador.
+
+1. En https://console.firebase.google.com creá un proyecto.
+2. En **Authentication**, habilitá **Correo electrónico/contraseña**.
+3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`.
+4. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
+
+Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. El presupuesto y los avisos no se sincronizan.
+
 ## Archivos
 
+- `sync.js`, `firebase-config.js` y `firestore.rules`: cuentas y sincronización.
 - `index.html`, `styles.css`, `app.js`: la app.
 - `manifest.json` e `iconos/`: nombre e íconos de la app instalada.
 - `sw.js`: uso sin conexión y avisos. Si agregás un archivo que la app necesita, sumalo a la lista `ARCHIVOS` y subí el número de `CACHE`.

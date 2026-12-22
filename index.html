@@ -17,6 +17,7 @@
       <p class="subtitulo">Facturas, tarjetas, impuestos, documentos, licencias y más</p>
     </div>
     <div class="topbar-actions">
+      <button type="button" id="btn-cuenta" class="btn btn-ghost" hidden>Iniciar sesión</button>
       <button type="button" id="btn-instalar" class="btn btn-ghost">Instalar app</button>
       <button type="button" id="btn-avisos" class="btn btn-ghost">🔔 Activar avisos</button>
       <button type="button" id="btn-copia" class="btn btn-ghost">Copia de seguridad</button>
@@ -289,6 +290,56 @@
     </div>
   </dialog>
 
+  <dialog id="dialogo-cuenta" aria-labelledby="cuenta-titulo">
+    <div class="copia">
+      <h2 id="cuenta-titulo">Tu cuenta</h2>
+      <p id="cuenta-mensaje" class="copia-mensaje" role="status" hidden></p>
+
+      <form id="cuenta-entrar" class="formulario cuenta-form">
+        <p class="ayuda">Con una cuenta ves los mismos vencimientos en el celular, la tablet y la computadora. Se guardan en internet, en Firebase de Google, y se entra solo con tu contraseña.</p>
+        <label>Correo
+          <input type="email" id="cuenta-correo" autocomplete="username" required>
+        </label>
+        <label>Contraseña
+          <input type="password" id="cuenta-clave" autocomplete="current-password" required>
+        </label>
+        <div class="cuenta-botones">
+          <button type="submit" class="btn btn-primary">Entrar</button>
+          <button type="button" id="btn-crear-cuenta" class="btn">Crear cuenta</button>
+          <button type="button" id="btn-olvide" class="btn btn-ghost">Olvidé mi contraseña</button>
+        </div>
+      </form>
+
+      <div id="cuenta-elegir" class="copia-panel" hidden>
+        <p id="cuenta-elegir-texto"></p>
+        <p id="cuenta-elegir-ayuda" class="ayuda"></p>
+        <div class="cuenta-botones">
+          <button type="button" id="btn-cuenta-juntar" class="btn btn-primary"></button>
+          <button type="button" id="btn-cuenta-remoto" class="btn">Usar solo los de la cuenta</button>
+          <button type="button" id="btn-cuenta-cancelar" class="btn btn-ghost">Cancelar y salir</button>
+        </div>
+      </div>
+
+      <div id="cuenta-activa" class="copia-panel" hidden>
+        <section>
+          <h3 id="cuenta-usuario"></h3>
+          <p id="cuenta-estado"></p>
+          <button type="button" id="btn-sincronizar" class="btn">Sincronizar ahora</button>
+        </section>
+        <section>
+          <label class="cuenta-check">
+            <input type="checkbox" id="cuenta-borrar"> Al cerrar sesión, borrar los vencimientos de este dispositivo
+          </label>
+          <button type="button" id="btn-cerrar-sesion" class="btn btn-ghost">Cerrar sesión</button>
+        </section>
+      </div>
+
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-cerrar-cuenta" class="btn btn-ghost">Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="dialogo-pago" aria-labelledby="pago-titulo">
     <form id="form-pago" method="dialog" class="formulario">
       <h2 id="pago-titulo"></h2>
@@ -347,9 +398,11 @@
   </div>
 
   <footer class="pie">
-    Los datos se guardan solo en este navegador. Descargá una <strong>copia de seguridad</strong> cada tanto para no perderlos.
+    <span id="pie-datos">Los datos se guardan solo en este navegador.</span> Descargá una <strong>copia de seguridad</strong> cada tanto para no perderlos.
   </footer>
 
   <script src="app.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="sync.js"></script>
 </body>
 </html>
