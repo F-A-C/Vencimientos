@@ -33,7 +33,7 @@
       </div>
     </section>
 
-    <section class="resumen" aria-label="Resumen">
+    <section class="resumen" id="resumen" aria-label="Resumen">
       <div class="tarjeta tarjeta-vencido">
         <span class="tarjeta-titulo">Vencidos</span>
         <span class="tarjeta-numero" id="res-vencidos">0</span>
@@ -59,6 +59,7 @@
     <div class="vistas" role="group" aria-label="Vista">
       <button type="button" class="btn" data-vista="lista" aria-pressed="true">Lista</button>
       <button type="button" class="btn" data-vista="calendario" aria-pressed="false">Calendario</button>
+      <button type="button" class="btn" data-vista="gastos" aria-pressed="false">Gastos</button>
     </div>
 
     <section class="filtros" aria-label="Filtros">
@@ -94,7 +95,51 @@
       <p id="cal-previstos" class="cal-previstos" hidden></p>
     </section>
 
-    <section aria-label="Listado">
+    <section id="gastos" aria-label="Resumen de gastos" hidden>
+      <div class="cal-barra">
+        <h2 id="gastos-titulo" aria-live="polite"></h2>
+        <div class="cal-navegar">
+          <button type="button" id="btn-anio-completo" class="btn btn-sm">Ver todo el año</button>
+          <button type="button" id="btn-anio-anterior" class="btn btn-sm" aria-label="Año anterior">‹</button>
+          <button type="button" id="btn-anio-actual" class="btn btn-sm">Este año</button>
+          <button type="button" id="btn-anio-siguiente" class="btn btn-sm" aria-label="Año siguiente">›</button>
+        </div>
+      </div>
+      <div class="gastos-totales">
+        <div class="panel"><span class="tarjeta-titulo">Total</span><span class="gasto-numero" id="gastos-total"></span></div>
+        <div class="panel"><span class="tarjeta-titulo">Pagado</span><span class="gasto-numero" id="gastos-pagado"></span></div>
+        <div class="panel"><span class="tarjeta-titulo">Sin pagar</span><span class="gasto-numero" id="gastos-impago"></span></div>
+      </div>
+      <p id="gastos-vacio" class="vacio" hidden></p>
+      <div id="gastos-graficos">
+        <div class="leyenda">
+          <span><i class="serie-pagado"></i>Pagado</span>
+          <span><i class="serie-impago"></i>Sin pagar</span>
+        </div>
+        <div class="panel">
+          <h3 id="gastos-mes-titulo"></h3>
+          <p class="ayuda">Tocá un mes para ver sus gastos por tipo.</p>
+          <div class="grafico">
+            <div id="gastos-eje" class="grafico-eje" aria-hidden="true"></div>
+            <div id="gastos-meses" class="grafico-meses"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3 id="gastos-tipo-titulo"></h3>
+          <div id="gastos-tipos"></div>
+        </div>
+        <div class="panel">
+          <h3 id="gastos-tabla-titulo"></h3>
+          <div class="tabla-ancha" tabindex="0" role="region" aria-labelledby="gastos-tabla-titulo">
+            <table id="gastos-tabla"></table>
+          </div>
+        </div>
+      </div>
+      <p id="gastos-nota" class="ayuda"></p>
+      <div id="gastos-globo" class="globo" hidden></div>
+    </section>
+
+    <section id="listado" aria-label="Listado">
       <table class="tabla" id="tabla">
         <thead>
           <tr>

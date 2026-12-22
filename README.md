@@ -17,6 +17,7 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - Vencimientos que se repiten (mensual, bimestral, trimestral, semestral, anual o cada 2, 3, 5 o 10 años): al marcar uno como pagado se crea el siguiente.
 - Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
 - **Vista de calendario**: el mes completo con los vencimientos de cada día. Al tocar un día se ven sus vencimientos y **+ Nuevo** propone esa fecha. Las próximas repeticiones aparecen como previstas.
+- **Resumen de gastos**: totales del año o de un mes, separados en pagado y sin pagar, con gráficos por mes y por tipo y una tabla con el detalle. Cada gasto cuenta en el mes en que vence.
 - **App instalable** en la PC y el celular con **Instalar app**: se abre en su propia ventana y funciona sin conexión.
 - **Avisos en el navegador** (opcionales): una notificación cuando un vencimiento entra en "Por vencer", el día anterior, el mismo día y cuando ya venció.
   - Llegan solo mientras la app está abierta en alguna pestaña; si estaba cerrada, avisa al abrirla.

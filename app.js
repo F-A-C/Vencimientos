@@ -4,7 +4,7 @@ const CLAVE = 'vencimientos.v1';
 const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
 const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
-const CLAVE_VISTA = 'vencimientos.vista';       // 'lista' o 'calendario'
+const CLAVE_VISTA = 'vencimientos.vista';       // 'lista', 'calendario' o 'gastos'
 const MINUTOS_ENTRE_REVISIONES = 30;
 const DIAS_ENTRE_COPIAS = 30;
 const DIAS_POSPONER_COPIA = 7;
@@ -47,8 +47,10 @@ const formatoMoneda = new Intl.NumberFormat('es-AR', { style: 'currency', curren
 const formatoFecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 let items = cargar();
-let vista = localStorage.getItem(CLAVE_VISTA) === 'calendario' ? 'calendario' : 'lista';
+let vista = ['calendario', 'gastos'].find((v) => v === localStorage.getItem(CLAVE_VISTA)) || 'lista';
 let diaElegido = hoyISO(); // día marcado en el calendario; su mes es el que se muestra
+let anioGastos = new Date().getFullYear();
+let mesGastos = null; // de 0 a 11, o null para todo el año
 let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
 
 // ---------- Datos ----------
@@ -197,7 +199,8 @@ function renderCategorias() {
 
 function filtrados() {
   const texto = $('#filtro-texto').value.trim().toLowerCase();
-  const estado = $('#filtro-estado').value;
+  // En los gastos cuentan los pagados y los que faltan pagar.
+  const estado = vista === 'gastos' ? 'todos' : $('#filtro-estado').value;
   const tipo = $('#filtro-tipo').value;
   const categoria = $('#filtro-categoria').value;
 
@@ -242,6 +245,15 @@ function renderVista() {
   const enCalendario = vista === 'calendario';
   for (const b of document.querySelectorAll('[data-vista]')) b.setAttribute('aria-pressed', b.dataset.vista === vista);
   $('#calendario').hidden = !enCalendario;
+  const enGastos = vista === 'gastos';
+  $('#gastos').hidden = !enGastos;
+  $('#resumen').hidden = enGastos;
+  $('#listado').hidden = enGastos;
+  $('#filtro-estado').hidden = enGastos;
+  if (enGastos) {
+    renderGastos(filtrados());
+    return;
+  }
   let lista = filtrados();
   if (enCalendario) {
     renderCalendario(lista);
@@ -435,6 +447,199 @@ function elegirDia(fecha) {
   diaElegido = fecha;
   renderVista();
   $(`.cal-dia[data-fecha="${fecha}"]`).focus({ preventScroll: true }); // la grilla se volvió a dibujar
+}
+
+// ---------- Gastos ----------
+
+const formatoEntero = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+const formatoEje = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+function crear(etiqueta, clase, texto) {
+  const e = document.createElement(etiqueta);
+  if (clase) e.className = clase;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function mesDe(item) {
+  return Number(item.fecha.slice(5, 7)) - 1;
+}
+
+function sumarGastos(lista) {
+  const suma = { pagado: 0, impago: 0, total: 0 };
+  for (const it of lista) {
+    suma[it.pagado ? 'pagado' : 'impago'] += it.monto;
+    suma.total += it.monto;
+  }
+  return suma;
+}
+
+// Paso "redondo" (1, 2 o 5 por una potencia de 10) para que el eje tenga hasta 5 divisiones.
+function pasoEje(maximo) {
+  const base = 10 ** Math.floor(Math.log10(maximo / 5));
+  return [1, 2, 5, 10].map((n) => n * base).find((p) => maximo / p <= 5);
+}
+
+function segmentos(suma, maximo, propiedad) {
+  return ['pagado', 'impago'].filter((s) => suma[s] > 0).map((s) => {
+    const seg = crear('span', `segmento serie-${s}`);
+    seg.style[propiedad] = `${(suma[s] / maximo) * 100}%`;
+    return seg;
+  });
+}
+
+function detalleGasto(suma) {
+  return `${formatoMoneda.format(suma.total)}. Pagado ${formatoMoneda.format(suma.pagado)}, sin pagar ${formatoMoneda.format(suma.impago)}`;
+}
+
+// Muestra el detalle de una barra al pasar el mouse o al enfocarla con el teclado.
+function conGlobo(elemento, titulo, suma) {
+  const mostrar = () => {
+    const globo = $('#gastos-globo');
+    const fila = (serie, nombre) => {
+      const p = crear('div', 'globo-fila');
+      p.append(crear('i', `serie-${serie}`), crear('strong', '', formatoMoneda.format(suma[serie])), crear('span', '', nombre));
+      return p;
+    };
+    globo.replaceChildren(crear('div', 'globo-titulo', titulo), crear('strong', 'globo-total', formatoMoneda.format(suma.total)),
+      fila('pagado', 'Pagado'), fila('impago', 'Sin pagar'));
+    globo.hidden = false;
+    const r = elemento.getBoundingClientRect();
+    const g = globo.getBoundingClientRect();
+    const izquierda = Math.min(Math.max(8, r.left + r.width / 2 - g.width / 2), document.documentElement.clientWidth - g.width - 8);
+    globo.style.left = `${izquierda}px`;
+    globo.style.top = `${r.top - g.height - 6 < 8 ? r.bottom + 6 : r.top - g.height - 6}px`;
+  };
+  elemento.addEventListener('mouseenter', mostrar);
+  elemento.addEventListener('focus', mostrar);
+  elemento.addEventListener('mouseleave', ocultarGlobo);
+  elemento.addEventListener('blur', ocultarGlobo);
+}
+
+function ocultarGlobo() {
+  $('#gastos-globo').hidden = true;
+}
+
+function renderGastos(lista) {
+  ocultarGlobo();
+  const delAnio = lista.filter((it) => Number(it.fecha.slice(0, 4)) === anioGastos);
+  const conMonto = delAnio.filter((it) => it.monto > 0);
+  const delPeriodo = (l) => (mesGastos === null ? l : l.filter((it) => mesDe(it) === mesGastos));
+  const elegidos = delPeriodo(conMonto);
+  const periodo = mesGastos === null ? `${anioGastos}` : `${MESES[mesGastos].toLowerCase()} de ${anioGastos}`;
+
+  $('#gastos-titulo').textContent = `Gastos de ${periodo}`;
+  $('#btn-anio-completo').hidden = mesGastos === null;
+  const suma = sumarGastos(elegidos);
+  for (const k of ['total', 'pagado', 'impago']) $(`#gastos-${k}`).textContent = formatoMoneda.format(suma[k]);
+
+  const hayGastos = conMonto.length > 0;
+  $('#gastos-graficos').hidden = !hayGastos;
+  $('#gastos-vacio').hidden = hayGastos;
+  $('#gastos-vacio').textContent = `No hay gastos con monto en ${anioGastos}.`;
+  if (hayGastos) {
+    renderGastosPorMes(conMonto);
+    renderGastosPorTipo(elegidos, suma.total, periodo);
+    renderTablaGastos(conMonto);
+  }
+
+  const sinMonto = delPeriodo(delAnio).length - elegidos.length;
+  $('#gastos-nota').textContent = 'Cada gasto cuenta en el mes en que vence, aunque lo hayas pagado otro día. No se incluyen las repeticiones futuras que todavía no se crearon.' +
+    (sinMonto ? ` ${sinMonto === 1 ? 'Hay 1 vencimiento sin monto que no se suma.' : `Hay ${sinMonto} vencimientos sin monto que no se suman.`}` : '');
+}
+
+function renderGastosPorMes(lista) {
+  const sumas = MESES.map((_, m) => sumarGastos(lista.filter((it) => mesDe(it) === m)));
+  const mayor = Math.max(...sumas.map((s) => s.total));
+  const paso = pasoEje(mayor);
+  const divisiones = Math.ceil(mayor / paso);
+  const tope = paso * divisiones;
+
+  $('#gastos-mes-titulo').textContent = `Por mes en ${anioGastos}`;
+  $('#gastos-eje').replaceChildren(...Array.from({ length: divisiones + 1 }, (_, i) => {
+    const linea = crear('div', 'grafico-linea');
+    linea.style.bottom = `${(i / divisiones) * 100}%`;
+    linea.append(crear('span', '', formatoEje.format(i * paso)));
+    return linea;
+  }));
+  $('#gastos-meses').replaceChildren(...sumas.map((s, m) => {
+    const b = crear('button', 'grafico-mes');
+    b.type = 'button';
+    b.dataset.mes = m;
+    b.setAttribute('aria-pressed', m === mesGastos);
+    b.setAttribute('aria-label', `${MESES[m]}: ${detalleGasto(s)}`);
+    const columna = crear('span', 'columna');
+    columna.append(...segmentos(s, tope, 'height'));
+    b.append(columna, crear('span', 'grafico-nombre', MESES[m].slice(0, 3)));
+    conGlobo(b, `${MESES[m]} de ${anioGastos}`, s);
+    return b;
+  }));
+}
+
+function renderGastosPorTipo(lista, total, periodo) {
+  $('#gastos-tipo-titulo').textContent = `Por tipo en ${periodo}`;
+  const filas = Object.entries(TIPOS)
+    .map(([clave, tipo]) => ({ tipo, suma: sumarGastos(lista.filter((it) => it.tipo === clave)) }))
+    .filter((f) => f.suma.total > 0)
+    .sort((x, y) => y.suma.total - x.suma.total);
+  if (!filas.length) {
+    $('#gastos-tipos').replaceChildren(crear('p', 'ayuda', 'No hay gastos con monto en este mes.'));
+    return;
+  }
+  const mayor = filas[0].suma.total;
+  $('#gastos-tipos').replaceChildren(...filas.map(({ tipo, suma }) => {
+    const fila = crear('div', 'gasto-tipo');
+    fila.tabIndex = 0;
+    fila.setAttribute('role', 'img');
+    const porcentaje = `${Math.round((suma.total / total) * 100)}%`;
+    fila.setAttribute('aria-label', `${tipo.nombre}: ${detalleGasto(suma)}. ${porcentaje} del total`);
+    const barra = crear('span', 'barra');
+    barra.append(...segmentos(suma, mayor, 'width'));
+    fila.append(crear('span', 'gasto-tipo-nombre', `${tipo.icono} ${tipo.nombre}`), barra,
+      crear('span', 'gasto-tipo-monto', formatoEntero.format(suma.total)));
+    conGlobo(fila, `${tipo.nombre} (${porcentaje} del total)`, suma);
+    return fila;
+  }));
+}
+
+function renderTablaGastos(lista) {
+  $('#gastos-tabla-titulo').textContent = `Detalle por mes y tipo en ${anioGastos}`;
+  const tipos = Object.keys(TIPOS).filter((t) => lista.some((it) => it.tipo === t));
+  const meses = MESES.map((_, m) => m).filter((m) => lista.some((it) => mesDe(it) === m));
+  const fila = (nombre, gastos) => {
+    const tr = document.createElement('tr');
+    const th = crear('th', '', nombre);
+    th.scope = 'row';
+    const montos = [...tipos.map((t) => gastos.filter((it) => it.tipo === t)), gastos].map((l) => sumarGastos(l).total);
+    tr.append(th, ...montos.map((n) => crear('td', '', n ? formatoEntero.format(n) : '—')));
+    return tr;
+  };
+  const encabezado = document.createElement('tr');
+  encabezado.append(...['Mes', ...tipos.map((t) => TIPOS[t].nombre), 'Total'].map((t) => {
+    const th = crear('th', '', t);
+    th.scope = 'col';
+    return th;
+  }));
+  const thead = document.createElement('thead');
+  const tbody = document.createElement('tbody');
+  const tfoot = document.createElement('tfoot');
+  thead.append(encabezado);
+  tbody.append(...meses.map((m) => fila(MESES[m], lista.filter((it) => mesDe(it) === m))));
+  tfoot.append(fila('Total', lista));
+  $('#gastos-tabla').replaceChildren(thead, tbody, tfoot);
+}
+
+function elegirAnio(anio) {
+  anioGastos = anio;
+  mesGastos = null;
+  renderVista();
+}
+
+function elegirMes(mes) {
+  mesGastos = mes === mesGastos ? null : mes; // tocar el mismo mes vuelve al año completo
+  renderVista();
+  $(`.grafico-mes[data-mes="${mes}"]`).focus({ preventScroll: true });
 }
 
 // ---------- Formulario ----------
@@ -964,6 +1169,16 @@ $('#cal-dias').addEventListener('click', (ev) => {
   const b = ev.target.closest('.cal-dia');
   if (b) elegirDia(b.dataset.fecha);
 });
+
+$('#btn-anio-anterior').addEventListener('click', () => elegirAnio(anioGastos - 1));
+$('#btn-anio-siguiente').addEventListener('click', () => elegirAnio(anioGastos + 1));
+$('#btn-anio-actual').addEventListener('click', () => elegirAnio(new Date().getFullYear()));
+$('#btn-anio-completo').addEventListener('click', () => elegirAnio(anioGastos));
+$('#gastos-meses').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.grafico-mes');
+  if (b) elegirMes(Number(b.dataset.mes));
+});
+window.addEventListener('scroll', ocultarGlobo, { passive: true });
 
 $('#btn-instalar').addEventListener('click', instalar);
 $('#btn-cerrar-instalar').addEventListener('click', () => $('#dialogo-instalar').close());
