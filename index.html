@@ -198,18 +198,15 @@
       <label>Descripción
         <input type="text" id="campo-descripcion" required maxlength="120">
       </label>
-      <div class="fila">
-        <label>Fecha de vencimiento
-          <input type="date" id="campo-fecha" required>
+      <label>Fecha de vencimiento
+        <input type="date" id="campo-fecha" required>
+      </label>
+      <div class="fila fila-montos">
+        <label>Monto en pesos
+          <input type="number" id="campo-monto" min="0" step="0.01" placeholder="0,00">
         </label>
-        <label>Monto (opcional)
-          <span class="con-sufijo">
-            <input type="number" id="campo-monto" min="0" step="0.01" placeholder="0,00">
-            <select id="campo-moneda" aria-label="Moneda">
-              <option value="ARS">$</option>
-              <option value="USD">US$</option>
-            </select>
-          </span>
+        <label>Monto en dólares
+          <input type="number" id="campo-monto-usd" min="0" step="0.01" placeholder="0,00">
         </label>
       </div>
       <div class="fila">
@@ -345,9 +342,14 @@
   <dialog id="dialogo-pago" aria-labelledby="pago-titulo">
     <form id="form-pago" method="dialog" class="formulario">
       <h2 id="pago-titulo"></h2>
-      <label><span id="pago-monto-texto"></span>
-        <input type="number" id="pago-monto" min="0" step="0.01" placeholder="0,00">
-      </label>
+      <div class="fila fila-montos">
+        <label>Monto en pesos
+          <input type="number" id="pago-monto" min="0" step="0.01" placeholder="0,00">
+        </label>
+        <label>Monto en dólares
+          <input type="number" id="pago-monto-usd" min="0" step="0.01" placeholder="0,00">
+        </label>
+      </div>
       <label>Fecha de pago
         <input type="date" id="pago-fecha" required>
       </label>

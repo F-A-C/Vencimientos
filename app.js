@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 13;
+const VERSION = 14;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -50,6 +50,7 @@ const ETIQUETA_ESTADO = { vencido: 'Vencido', hoy: 'Vence hoy', proximo: 'Por ve
 
 const $ = (sel) => document.querySelector(sel);
 const MONEDAS = { ARS: 'pesos', USD: 'dólares' };
+const CAMPO_MONTO = { ARS: 'monto', USD: 'montoUsd' }; // un vencimiento puede tener los dos
 const crearFormato = (currency, opciones) => new Intl.NumberFormat('es-AR', { style: 'currency', currency, ...opciones });
 const FORMATOS = {
   ARS: { exacto: crearFormato('ARS'), entero: crearFormato('ARS', { maximumFractionDigits: 0 }) },
@@ -87,13 +88,16 @@ function normalizar(d) {
   if (!d || typeof d.descripcion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) return null;
   const tipo = TIPOS[d.tipo] ? d.tipo : TIPO_DEFECTO;
   const aviso = Number(d.aviso);
+  const numero = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  // Hasta la versión 13 había un solo monto, con su moneda.
+  const soloDolares = d.moneda === 'USD' && d.montoUsd === undefined;
   return {
     id: typeof d.id === 'string' ? d.id : nuevoId(),
     tipo,
     descripcion: d.descripcion,
     fecha: d.fecha,
-    monto: d.monto == null || d.monto === '' || Number.isNaN(Number(d.monto)) ? null : Number(d.monto),
-    moneda: MONEDAS[d.moneda] ? d.moneda : 'ARS',
+    monto: soloDolares ? null : numero(d.monto),
+    montoUsd: numero(soloDolares ? d.monto : d.montoUsd),
     categoria: typeof d.categoria === 'string' ? d.categoria : '',
     repeticion: REPETICIONES[d.repeticion] ? d.repeticion : '',
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
@@ -146,6 +150,16 @@ function fusionar(base, local, remoto) {
 
 function dinero(monto, moneda, formato = 'exacto') {
   return FORMATOS[moneda][formato].format(monto);
+}
+
+// Los que tienen monto en esa moneda, con ese monto en "monto".
+function gastosEn(moneda, lista) {
+  return lista.filter((it) => it[CAMPO_MONTO[moneda]] > 0).map((it) => ({ ...it, monto: it[CAMPO_MONTO[moneda]] }));
+}
+
+function leerMonto(sel) {
+  const valor = $(sel).value;
+  return valor === '' ? null : Number(valor);
 }
 
 function nuevoId() {
@@ -222,7 +236,7 @@ function renderResumen() {
   }
   // Las monedas no se mezclan: se muestra un total de cada una.
   const total = (lista) => Object.keys(MONEDAS)
-    .map((m) => [m, lista.reduce((s, it) => s + (it.moneda === m ? Number(it.monto) || 0 : 0), 0)])
+    .map((m) => [m, lista.reduce((s, it) => s + (it[CAMPO_MONTO[m]] || 0), 0)])
     .filter(([, t]) => t)
     .map(([m, t]) => dinero(t, m))
     .join(' + ');
@@ -385,11 +399,14 @@ function renderLista(lista) {
       boton('Borrar', 'borrar', it.id),
     );
 
+    const montos = document.createElement('div');
+    for (const m of Object.keys(MONEDAS)) if (it[CAMPO_MONTO[m]]) montos.append(crear('div', '', dinero(it[CAMPO_MONTO[m]], m)));
+
     tr.append(
       celda(fecha),
       celda(desc),
       celda(tipoCelda),
-      celda(it.monto ? dinero(it.monto, it.moneda) : '—', 'num'),
+      celda(montos.childElementCount ? montos : '—', 'num'),
       celda(estado),
       celda(acciones, 'acciones'),
     );
@@ -589,11 +606,11 @@ function ocultarGlobo() {
 function renderGastos(lista) {
   ocultarGlobo();
   const delAnio = lista.filter((it) => Number(fechaGasto(it).slice(0, 4)) === anioGastos);
-  const hayDolares = items.some((it) => it.moneda === 'USD' && it.monto > 0);
+  const hayDolares = items.some((it) => it.montoUsd > 0);
   if (!hayDolares) monedaGastos = 'ARS';
   $('#gastos-monedas').hidden = !hayDolares;
   for (const b of document.querySelectorAll('[data-moneda]')) b.setAttribute('aria-pressed', b.dataset.moneda === monedaGastos);
-  const conMonto = delAnio.filter((it) => it.monto > 0 && it.moneda === monedaGastos);
+  const conMonto = gastosEn(monedaGastos, delAnio);
   const delPeriodo = (l) => (mesGastos === null ? l : l.filter((it) => mesDe(it) === mesGastos));
   const elegidos = delPeriodo(conMonto);
   const periodo = mesGastos === null ? `${anioGastos}` : `${MESES[mesGastos].toLowerCase()} de ${anioGastos}`;
@@ -615,7 +632,7 @@ function renderGastos(lista) {
 
   renderPresupuesto();
 
-  const sinMonto = delPeriodo(delAnio).filter((it) => !(it.monto > 0)).length;
+  const sinMonto = delPeriodo(delAnio).filter((it) => !(it.monto > 0) && !(it.montoUsd > 0)).length;
   const sinFecha = elegidos.filter((it) => it.pagado && !it.fechaPago).length;
   $('#gastos-nota').textContent = 'Lo pagado cuenta en el mes en que lo pagaste; lo que falta pagar, en el mes en que vence. No se incluyen las repeticiones futuras que todavía no se crearon.' +
     (sinMonto ? ` ${sinMonto === 1 ? 'Hay 1 vencimiento sin monto que no se suma.' : `Hay ${sinMonto} vencimientos sin monto que no se suman.`}` : '') +
@@ -726,7 +743,7 @@ function guardarPresupuesto(cambios) {
 
 // Total de un mes ("2026-12") entre lo pagado y lo que falta pagar, sin filtros.
 function totalDelMes(mes, moneda) {
-  return sumarGastos(items.filter((it) => it.monto > 0 && it.moneda === moneda && fechaGasto(it).startsWith(mes))).total;
+  return sumarGastos(gastosEn(moneda, items.filter((it) => fechaGasto(it).startsWith(mes)))).total;
 }
 
 function renderPresupuesto() {
@@ -766,8 +783,10 @@ function descargarExcel() {
     return `"${seguro.replaceAll('"', '""')}"`;
   };
   const fecha = (iso) => (iso ? formatoFecha.format(deISO(iso)) : '');
-  const filas = filtrados()
-    .filter((it) => it.monto > 0 && fechaGasto(it).startsWith(periodo))
+  const delPeriodo = filtrados().filter((it) => fechaGasto(it).startsWith(periodo));
+  // Una fila por moneda: el que tiene monto en las dos aparece dos veces.
+  const filas = Object.keys(MONEDAS)
+    .flatMap((moneda) => gastosEn(moneda, delPeriodo).map((it) => ({ ...it, moneda })))
     .sort((x, y) => fechaGasto(x).localeCompare(fechaGasto(y)))
     .map((it) => [
       ...[fecha(it.fecha), fecha(it.fechaPago), it.descripcion, tipoDe(it).nombre, it.categoria, it.pagado ? 'Pagado' : 'Sin pagar', it.moneda].map(celdaCsv),
@@ -800,7 +819,7 @@ function abrirFormulario(item, { titulo, renovarDe, fecha } = {}) {
   $('#campo-descripcion').value = item?.descripcion || '';
   $('#campo-fecha').value = item?.fecha || fecha || hoyISO();
   $('#campo-monto').value = item?.monto ?? '';
-  $('#campo-moneda').value = item?.moneda || 'ARS';
+  $('#campo-monto-usd').value = item?.montoUsd ?? '';
   $('#campo-categoria').value = item?.categoria || '';
   $('#campo-repeticion').value = item?.repeticion || '';
   $('#campo-aviso').value = item ? avisoDe(item) : TIPOS[TIPO_DEFECTO].aviso;
@@ -832,15 +851,14 @@ function actualizarFormularioSegunTipo() {
 
 function guardarFormulario() {
   const id = $('#campo-id').value;
-  const monto = $('#campo-monto').value;
   const aviso = parseInt($('#campo-aviso').value, 10);
   const tipo = $('#campo-tipo').value;
   const datos = {
     tipo: TIPOS[tipo] ? tipo : TIPO_DEFECTO,
     descripcion: $('#campo-descripcion').value.trim(),
     fecha: $('#campo-fecha').value,
-    monto: monto === '' ? null : Number(monto),
-    moneda: $('#campo-moneda').value,
+    monto: leerMonto('#campo-monto'),
+    montoUsd: leerMonto('#campo-monto-usd'),
     categoria: $('#campo-categoria').value.trim(),
     repeticion: $('#campo-repeticion').value,
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
@@ -896,7 +914,7 @@ function quitarSiguiente(item) {
   const rep = REPETICIONES[item.repeticion];
   if (!rep || !item.siguienteCreado) return;
   const fecha = sumarMeses(item.fecha, rep.meses);
-  const campos = ['tipo', 'descripcion', 'monto', 'moneda', 'categoria', 'repeticion', 'aviso', 'notas'];
+  const campos = ['tipo', 'descripcion', 'monto', 'montoUsd', 'categoria', 'repeticion', 'aviso', 'notas'];
   const siguiente = items.find((x) => x !== item && !x.pagado && x.fecha === fecha && campos.every((k) => x[k] === item[k]));
   if (!siguiente) return;
   items = items.filter((x) => x !== siguiente);
@@ -945,23 +963,23 @@ function marcarResuelto(item, fecha) {
 function abrirPago(item) {
   pagandoId = item.id;
   $('#pago-titulo').textContent = `Pagar: ${item.descripcion}`;
-  $('#pago-monto-texto').textContent = `Monto en ${MONEDAS[item.moneda]}`;
   $('#pago-monto').value = item.monto ?? '';
+  $('#pago-monto-usd').value = item.montoUsd ?? '';
   $('#pago-fecha').value = hoyISO();
   const rep = REPETICIONES[item.repeticion];
   $('#pago-siguiente').textContent = rep && !item.siguienteCreado
-    ? `Se crea el próximo para el ${formatoFecha.format(deISO(sumarMeses(item.fecha, rep.meses)))} con este monto.` : '';
+    ? `Se crea el próximo para el ${formatoFecha.format(deISO(sumarMeses(item.fecha, rep.meses)))} con los mismos montos.` : '';
   $('#dialogo-pago').showModal();
-  $('#pago-monto').select();
+  $(item.montoUsd && !item.monto ? '#pago-monto-usd' : '#pago-monto').select();
 }
 
 function confirmarPago() {
   const it = items.find((x) => x.id === pagandoId);
   pagandoId = null;
   if (!it) return;
-  const monto = $('#pago-monto').value;
   conDeshacer(`Se pagó “${it.descripcion}”.`, () => {
-    it.monto = monto === '' ? null : Number(monto);
+    it.monto = leerMonto('#pago-monto');
+    it.montoUsd = leerMonto('#pago-monto-usd');
     marcarResuelto(it, $('#pago-fecha').value);
   });
 }

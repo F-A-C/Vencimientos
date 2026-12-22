@@ -168,8 +168,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .formulario label.check input { width: auto; }
 .con-sufijo { display: flex; align-items: center; gap: 8px; }
 .con-sufijo input { width: 6em; }
-.con-sufijo #campo-monto { flex: 1; min-width: 0; }
-.con-sufijo select { width: auto; }
 .con-sufijo span { white-space: nowrap; color: var(--suave); }
 .aviso-privacidad { margin: 0; color: var(--suave); font-size: 0.8rem; }
 .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -391,6 +389,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
   .evento-previsto { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   .cal-mas { font-size: 0.65rem; line-height: 8px; }
   .fila { grid-template-columns: 1fr; }
+  .fila-montos { grid-template-columns: 1fr 1fr; }
   .topbar { padding: 12px 16px; }
   .topbar .subtitulo { display: none; }
   .topbar-actions { gap: 6px; }

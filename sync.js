@@ -8,7 +8,9 @@
 
 const CLAVE_SYNC = 'vencimientos.sync'; // { uid, base }
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
-const ESQUEMA = 1; // subir si cambia el formato de lo que se guarda en la cuenta
+// Subir si cambia el formato de lo que se guarda en la cuenta: las apps más viejas dejan de sincronizar
+// hasta actualizarse, en lugar de perder los datos que no conocen. 2: monto en dólares aparte.
+const ESQUEMA = 2;
 
 const ERRORES_CUENTA = {
   'auth/invalid-credential': 'El correo o la contraseña no son correctos.',

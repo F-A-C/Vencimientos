@@ -19,7 +19,7 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - Los datos cargados con la versión anterior se conservan y quedan como tipo "Factura / servicio".
 - **Vista de calendario**: el mes completo con los vencimientos de cada día. Al tocar un día se ven sus vencimientos y **+ Nuevo** propone esa fecha. Las próximas repeticiones aparecen como previstas.
 - **Resumen de gastos**: totales del año o de un mes, separados en pagado y sin pagar, con gráficos por mes y por tipo y una tabla con el detalle. Lo pagado cuenta en el mes en que se pagó; lo que falta pagar, en el mes en que vence.
-- Montos en pesos o en dólares. Los totales de cada moneda van por separado, sin conversión.
+- Montos en pesos, en dólares o en los dos a la vez (por ejemplo, el resumen de una tarjeta). Los totales de cada moneda van por separado, sin conversión.
 - **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se guarda en cada navegador y no va en la copia de seguridad.
 - **Descargar para Excel**: los gastos del año o del mes en un archivo CSV.
 - **Descargar para el calendario** (en Avisos): un archivo `.ics` para Google Calendar o el calendario del celular, que avisan con la app cerrada.
