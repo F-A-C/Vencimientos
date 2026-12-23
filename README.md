@@ -25,6 +25,8 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - **Recuerda cada empresa**: la próxima factura toma el nombre, el tipo, el grupo y la repetición de la anterior. Si ya está cargada, ofrece actualizarla.
 - **Cuotas** (por ejemplo, 3 de 12): avanzan solas con cada pago y terminan en la última.
 - **Google Calendar** (opcional, con la cuenta): crea un calendario “Vencimientos” que avisa a las 9 aunque la app esté cerrada. La app solo puede tocar ese calendario. Google da el permiso por una hora: si después hay cambios, se pasan con **Actualizar**.
+- **Tu mes**: con el sueldo o ingreso cargado muestra cuánto queda, compara con el mes anterior y suma los dólares a la cotización que pongas. El ingreso y la cotización valen desde el mes en que se cargan y se sincronizan con la cuenta.
+- **Aumentos**: marca lo que vino más caro que la vez anterior.
 - **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se sincroniza con la cuenta, pero no va en la copia de seguridad.
 - **Descargar para Excel**: los gastos del año o del mes en un archivo CSV.
 - **Descargar para el calendario** (en Avisos): un archivo `.ics` para Google Calendar o el calendario del celular, que avisan con la app cerrada.

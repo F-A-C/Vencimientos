@@ -134,6 +134,34 @@
         <button type="button" class="btn btn-sm" data-moneda="ARS" aria-pressed="true">Pesos</button>
         <button type="button" class="btn btn-sm" data-moneda="USD" aria-pressed="false">Dólares</button>
       </div>
+      <div class="panel tu-mes">
+        <h3 id="mes-titulo"></h3>
+        <div id="mes-queda" hidden>
+          <span id="mes-queda-texto"></span>
+          <strong id="mes-queda-monto" class="gasto-numero"></strong>
+          <div id="mes-barra" class="barra" aria-hidden="true"></div>
+          <div class="leyenda">
+            <span><i class="serie-pagado"></i>Pagado <b id="mes-pagado"></b></span>
+            <span><i class="serie-impago"></i>Sin pagar <b id="mes-impago"></b></span>
+          </div>
+          <p id="mes-queda-detalle" class="ayuda"></p>
+        </div>
+        <ul id="mes-lineas"></ul>
+        <div id="mes-cambios" hidden>
+          <h4>Qué cambió de precio</h4>
+          <ul id="mes-cambios-lista"></ul>
+        </div>
+        <form id="form-tu-mes">
+          <label>Sueldo o ingreso del mes
+            <input type="number" id="campo-ingreso" min="0" step="0.01" placeholder="Opcional">
+          </label>
+          <label id="mes-cotizacion">Cotización del dólar
+            <input type="number" id="campo-cotizacion" min="0" step="0.01" placeholder="Pesos por dólar">
+          </label>
+          <button type="submit" class="btn btn-ghost">Guardar</button>
+          <p class="ayuda">Valen desde este mes en adelante, hasta que los cambies.</p>
+        </form>
+      </div>
       <div class="gastos-totales">
         <div class="panel"><span class="tarjeta-titulo">Total</span><span class="gasto-numero" id="gastos-total"></span></div>
         <div class="panel"><span class="tarjeta-titulo">Pagado</span><span class="gasto-numero" id="gastos-pagado"></span></div>
@@ -392,6 +420,7 @@
       <label>Fecha de pago
         <input type="date" id="pago-fecha" required>
       </label>
+      <p id="pago-cambio" role="status"></p>
       <p id="pago-siguiente" class="ayuda"></p>
       <div class="dialogo-acciones">
         <button type="button" id="btn-cancelar-pago" class="btn btn-ghost">Cancelar</button>

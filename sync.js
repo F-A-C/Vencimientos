@@ -12,7 +12,8 @@ const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 // Subir si cambia el formato de lo que se guarda en la cuenta: las apps más viejas dejan de sincronizar
 // hasta actualizarse, en lugar de perder los datos que no conocen. 2: monto en dólares aparte.
 // 3: cuotas, empresa y presupuesto. 4: además, el calendario de Google (solo si se conectó).
-const ESQUEMA = 4;
+// 5: además, ingresos y cotizaciones (solo si se cargaron).
+const ESQUEMA = 5;
 
 const ERRORES_CUENTA = {
   'auth/invalid-credential': 'El correo o la contraseña no son correctos.',
@@ -79,7 +80,14 @@ function presupuestoLocal() {
   const p = leerObjeto(CLAVE_PRESUPUESTO);
   if (!p || (!p.modificado && !p.ARS && !p.USD)) return null;
   // Los anteriores a la versión 16 no tienen la hora: valen menos que cualquier cambio nuevo.
-  return { ARS: Number(p.ARS) || 0, USD: Number(p.USD) || 0, modificado: Number(p.modificado) || 1 };
+  const [ingresos, cotizaciones] = [valoresPorMes('ingresos'), valoresPorMes('cotizaciones')];
+  return {
+    ARS: Number(p.ARS) || 0,
+    USD: Number(p.USD) || 0,
+    modificado: Number(p.modificado) || 1,
+    ...(Object.keys(ingresos).length ? { ingresos } : {}),
+    ...(Object.keys(cotizaciones).length ? { cotizaciones } : {}),
+  };
 }
 
 // Para datos únicos, como el presupuesto: queda el más nuevo.
@@ -134,7 +142,7 @@ async function combinarConLaCuenta() {
         datos: JSON.stringify(lista),
         presupuesto: p.valor,
         ...(c.valor ? { calendario: c.valor } : {}),
-        esquema: c.valor ? ESQUEMA : 3,
+        esquema: p.valor?.ingresos || p.valor?.cotizaciones ? ESQUEMA : c.valor ? 4 : 3,
         actualizado: fb.serverTimestamp(),
       });
     }
@@ -143,7 +151,8 @@ async function combinarConLaCuenta() {
   if (usuario?.uid !== uid || infoSync()?.uid !== uid) return; // se cerró la sesión mientras tanto
   if (presupuesto && presupuesto.modificado >= (presupuestoLocal()?.modificado || 0)) {
     const antes = JSON.stringify(presupuestoLocal());
-    guardarPresupuesto({ ARS: Number(presupuesto.ARS) || 0, USD: Number(presupuesto.USD) || 0, modificado: presupuesto.modificado });
+    guardarPresupuesto({ ARS: Number(presupuesto.ARS) || 0, USD: Number(presupuesto.USD) || 0, modificado: presupuesto.modificado,
+      ingresos: presupuesto.ingresos, cotizaciones: presupuesto.cotizaciones });
     if (JSON.stringify(presupuestoLocal()) !== antes) render();
   }
   if (calendario && calendario.modificado >= (calendarioLocal()?.modificado || 0)) {

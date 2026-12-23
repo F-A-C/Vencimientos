@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 18;
+const VERSION = 19;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -409,7 +409,15 @@ function renderLista(lista) {
     );
 
     const montos = document.createElement('div');
-    for (const m of Object.keys(MONEDAS)) if (it[CAMPO_MONTO[m]]) montos.append(crear('div', '', dinero(it[CAMPO_MONTO[m]], m)));
+    for (const m of Object.keys(MONEDAS)) if (it[CAMPO_MONTO[m]]) {
+      montos.append(crear('div', '', dinero(it[CAMPO_MONTO[m]], m)));
+      const cambio = cambioDe(it, m);
+      if (cambio?.porcentaje > 0) {
+        const aviso = crear('small', 'cambio-sube', `▲ ${textoCambio(cambio)}`);
+        aviso.title = `La vez anterior fue ${dinero(cambio.antes, m)}`;
+        montos.append(aviso);
+      }
+    }
 
     tr.append(
       celda(fecha),
@@ -641,6 +649,7 @@ function renderGastos(lista) {
   }
 
   renderPresupuesto();
+  renderTuMes();
 
   const sinMonto = delPeriodo(delAnio).filter((it) => !(it.monto > 0) && !(it.montoUsd > 0)).length;
   const sinFecha = elegidos.filter((it) => it.pagado && !it.fechaPago).length;
@@ -752,8 +761,12 @@ function guardarPresupuesto(cambios) {
 }
 
 function cambiarPresupuesto(moneda, monto) {
+  cambiarAjustes({ [moneda]: monto });
+}
+
+function cambiarAjustes(cambios) {
   // La hora del cambio permite saber cuál es el más nuevo al sincronizar.
-  guardarPresupuesto({ [moneda]: monto, oculto: '', modificado: Date.now() });
+  guardarPresupuesto({ ...cambios, oculto: '', modificado: Date.now() });
   render();
   alGuardar?.();
 }
@@ -761,6 +774,111 @@ function cambiarPresupuesto(moneda, monto) {
 // Total de un mes ("2026-12") entre lo pagado y lo que falta pagar, sin filtros.
 function totalDelMes(mes, moneda) {
   return sumarGastos(gastosEn(moneda, items.filter((it) => fechaGasto(it).startsWith(mes)))).total;
+}
+
+// ---------- Tu mes: ingreso, dólares en pesos y comparación con el mes anterior ----------
+
+// Los ingresos y las cotizaciones se guardan por mes ({ "2026-12": 900000 }) y valen hasta que se carga otro:
+// así un aumento de sueldo no cambia los meses pasados.
+function valoresPorMes(clave) {
+  return Object.fromEntries(Object.entries(leerObjeto(CLAVE_PRESUPUESTO)?.[clave] || {})
+    .filter(([mes, n]) => /^\d{4}-\d{2}$/.test(mes) && Number(n) >= 0).map(([mes, n]) => [mes, Number(n)]).sort());
+}
+
+function valorDelMes(clave, mes) {
+  return Object.entries(valoresPorMes(clave)).filter(([m]) => m <= mes).pop()?.[1] || 0;
+}
+
+const ingresoDe = (mes) => valorDelMes('ingresos', mes);
+// Antes de la primera cotización cargada se usa esa: es solo una aproximación.
+const cotizacionDe = (mes) => valorDelMes('cotizaciones', mes) || Object.values(valoresPorMes('cotizaciones')).find((n) => n > 0) || 0;
+
+// Todo lo de un mes, sin filtros y con los dólares pasados a pesos si hay cotización.
+function resumenDelMes(mes, cotizacion = cotizacionDe(mes)) {
+  const lista = items.filter((it) => fechaGasto(it).startsWith(mes));
+  const [pesos, dolares] = ['ARS', 'USD'].map((m) => sumarGastos(gastosEn(m, lista)));
+  const enPesos = (k) => pesos[k] + dolares[k] * cotizacion;
+  return { pagado: enPesos('pagado'), impago: enPesos('impago'), total: enPesos('total'), dolares: dolares.total, cotizacion };
+}
+
+const mesAnterior = (mes) => sumarMeses(`${mes}-01`, -1).slice(0, 7);
+const mismoGasto = (a, b) => (a.serie || a.id) === (b.serie || b.id)
+  || (a.tipo === b.tipo && a.categoria === b.categoria && a.descripcion.trim().toLowerCase() === b.descripcion.trim().toLowerCase());
+
+// Cuánto cambió respecto de la vez anterior, o null si no hay con qué comparar o es casi igual.
+function cambioDe(item, moneda, monto = item[CAMPO_MONTO[moneda]]) {
+  const campo = CAMPO_MONTO[moneda];
+  if (!(monto > 0)) return null;
+  const previo = items
+    .filter((x) => x.id !== item.id && x[campo] > 0 && x.fecha.slice(0, 7) < item.fecha.slice(0, 7) && mismoGasto(x, item))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  const porcentaje = previo ? Math.round((monto / previo[campo] - 1) * 100) : 0;
+  return porcentaje ? { porcentaje, antes: previo[campo], fecha: previo.fecha, monto, moneda } : null;
+}
+
+const textoCambio = (c) => `${Math.abs(c.porcentaje)}% ${c.porcentaje > 0 ? 'más' : 'menos'}`;
+
+function mesGastosElegido() {
+  return mesGastos === null ? hoyISO().slice(0, 7) : `${anioGastos}-${String(mesGastos + 1).padStart(2, '0')}`;
+}
+
+function renderTuMes() {
+  const mes = mesGastosElegido();
+  const nombreMes = (m) => formatoMes.format(deISO(`${m}-01`));
+  const r = resumenDelMes(mes);
+  const ingreso = ingresoDe(mes);
+  const pesos = (n) => dinero(n, 'ARS', 'entero');
+  const conDolares = items.some((it) => it.montoUsd > 0);
+
+  $('#mes-titulo').textContent = `Tu mes: ${nombreMes(mes)}`;
+  $('#mes-cotizacion').hidden = !conDolares;
+  for (const [campo, valor] of [['#campo-ingreso', ingreso], ['#campo-cotizacion', valorDelMes('cotizaciones', mes)]]) {
+    if (document.activeElement !== $(campo)) $(campo).value = valor || '';
+  }
+
+  const resto = ingreso - r.total;
+  $('#mes-queda').hidden = !ingreso;
+  $('#mes-queda').classList.toggle('es-negativo', resto < 0);
+  $('#mes-queda-texto').textContent = resto >= 0 ? 'Te queda' : 'Te falta';
+  $('#mes-queda-monto').textContent = pesos(Math.abs(resto));
+  $('#mes-queda-detalle').textContent = `Los gastos son el ${Math.round((r.total / ingreso) * 100)}% de tu ingreso de ${pesos(ingreso)}, contando lo que falta pagar.`;
+  for (const k of ['pagado', 'impago']) $(`#mes-${k}`).textContent = pesos(r[k]);
+  $('#mes-barra').replaceChildren(...segmentos(r, Math.max(ingreso, r.total), 'width'));
+
+  const lineas = [];
+  if (!ingreso) lineas.push('Poné tu sueldo o ingreso del mes y vas a ver cuánto te queda.');
+  if (r.dolares && r.cotizacion) {
+    lineas.push(`Total aproximado: ${pesos(r.total)}. Incluye ${dinero(r.dolares, 'USD')} a ${pesos(r.cotizacion)} por dólar, sin impuestos ni recargos.`);
+  } else if (r.dolares) lineas.push(`Hay ${dinero(r.dolares, 'USD')} sin sumar: poné la cotización del dólar para incluirlos.`);
+  // Los dos meses con la misma cotización: así se compara lo que se gastó y no cuánto se movió el dólar.
+  const previo = resumenDelMes(mesAnterior(mes), r.cotizacion);
+  if (previo.total && r.total) {
+    const p = Math.round((r.total / previo.total - 1) * 100);
+    lineas.push(`${p ? `${Math.abs(p)}% ${p > 0 ? 'más' : 'menos'} que` : 'Casi igual que'} en ${nombreMes(mesAnterior(mes))} (${pesos(previo.total)})${(r.dolares || previo.dolares) && !r.cotizacion ? ', solo en pesos' : ''}.`);
+  }
+  $('#mes-lineas').replaceChildren(...lineas.map((t) => crear('li', '', t)));
+
+  const cambios = items.filter((it) => fechaGasto(it).startsWith(mes))
+    .flatMap((it) => Object.keys(MONEDAS).map((m) => ({ it, c: cambioDe(it, m) }))).filter((x) => x.c)
+    .sort((a, b) => b.c.porcentaje - a.c.porcentaje);
+  $('#mes-cambios').hidden = !cambios.length;
+  $('#mes-cambios-lista').replaceChildren(...cambios.map(({ it, c }) => {
+    const li = crear('li');
+    li.append(crear('span', '', it.descripcion), crear('strong', c.porcentaje > 0 ? 'cambio-sube' : '', textoCambio(c)),
+      crear('small', '', `${dinero(c.antes, c.moneda)} → ${dinero(c.monto, c.moneda)}`));
+    return li;
+  }));
+}
+
+function guardarTuMes() {
+  const mes = mesGastosElegido();
+  const cambios = {};
+  for (const [clave, campo] of [['ingresos', '#campo-ingreso'], ['cotizaciones', '#campo-cotizacion']]) {
+    const valor = Number($(campo).value) || 0;
+    if (valor !== valorDelMes(clave, mes)) cambios[clave] = { ...valoresPorMes(clave), [mes]: valor };
+  }
+  document.activeElement?.blur();
+  if (Object.keys(cambios).length) cambiarAjustes(cambios);
 }
 
 function renderPresupuesto() {
@@ -786,9 +904,13 @@ function renderAvisoPresupuesto() {
   const excesos = Object.keys(MONEDAS)
     .map((m) => ({ m, exceso: presupuestoDe(m) ? totalDelMes(mes, m) - presupuestoDe(m) : 0 }))
     .filter((x) => x.exceso > 0);
-  $('#aviso-presupuesto').hidden = !excesos.length || leerObjeto(CLAVE_PRESUPUESTO)?.oculto === mes;
-  $('#aviso-presupuesto-texto').textContent =
-    `Este mes te pasás del presupuesto por ${excesos.map((x) => dinero(x.exceso, x.m)).join(' y ')}, contando lo que falta pagar.`;
+  const ingreso = ingresoDe(mes);
+  const falta = ingreso ? resumenDelMes(mes).total - ingreso : 0;
+  $('#aviso-presupuesto').hidden = !(excesos.length || falta > 0) || leerObjeto(CLAVE_PRESUPUESTO)?.oculto === mes;
+  const partes = [];
+  if (excesos.length) partes.push(`te pasás del presupuesto por ${excesos.map((x) => dinero(x.exceso, x.m)).join(' y ')}`);
+  if (falta > 0) partes.push(`los gastos superan tu ingreso por ${dinero(falta, 'ARS', 'entero')}`);
+  $('#aviso-presupuesto-texto').textContent = `Este mes ${partes.join(' y ')}, contando lo que falta pagar.`;
 }
 
 // Archivo CSV con el formato que abre Excel en español: separado por punto y coma y con coma decimal.
@@ -820,9 +942,15 @@ function elegirAnio(anio) {
   renderVista();
 }
 
+let scrollPropio = null; // posición a la que llevó la app, para no tomarla como que la persona se movió
+
 function elegirMes(mes) {
   mesGastos = mes === mesGastos ? null : mes; // tocar el mismo mes vuelve al año completo
+  // El panel de arriba cambia de alto: se corre la página para que el gráfico quede donde estaba.
+  const antes = $('#gastos-meses').getBoundingClientRect().top;
   renderVista();
+  window.scrollBy({ top: $('#gastos-meses').getBoundingClientRect().top - antes, behavior: 'instant' });
+  scrollPropio = window.scrollY;
   $(`.grafico-mes[data-mes="${mes}"]`).focus({ preventScroll: true });
 }
 
@@ -1004,6 +1132,13 @@ function marcarResuelto(item, fecha) {
 }
 
 // Pide el monto al pagar porque suele cambiar de un mes a otro.
+// Mientras se escribe el monto, dice cuánto cambió respecto de la vez anterior.
+function mostrarCambioPago() {
+  const item = items.find((x) => x.id === pagandoId);
+  const cambios = !item ? [] : [['ARS', '#pago-monto'], ['USD', '#pago-monto-usd']].map(([m, campo]) => cambioDe(item, m, Number($(campo).value))).filter(Boolean);
+  $('#pago-cambio').textContent = cambios.map((c) => `${textoCambio(c)} que la vez anterior (${dinero(c.antes, c.moneda)}).`).join(' ');
+}
+
 function abrirPago(item) {
   pagandoId = item.id;
   $('#pago-titulo').textContent = `Pagar: ${item.descripcion}`;
@@ -1019,6 +1154,7 @@ function abrirPago(item) {
       : `Se crea el próximo para el ${fecha} con los mismos montos.`;
   }
   $('#pago-siguiente').textContent = siguiente;
+  mostrarCambioPago();
   $('#dialogo-pago').showModal();
   $(item.montoUsd && !item.monto ? '#pago-monto-usd' : '#pago-monto').select();
 }
@@ -1604,7 +1740,10 @@ $('#gastos-meses').addEventListener('click', (ev) => {
   const b = ev.target.closest('.grafico-mes');
   if (b) elegirMes(Number(b.dataset.mes));
 });
-window.addEventListener('scroll', ocultarGlobo, { passive: true });
+window.addEventListener('scroll', () => {
+  if (scrollPropio === null || Math.abs(window.scrollY - scrollPropio) > 1) ocultarGlobo();
+  scrollPropio = null;
+}, { passive: true });
 
 $('#form-pago').addEventListener('submit', confirmarPago);
 $('#btn-cancelar-pago').addEventListener('click', () => $('#dialogo-pago').close());
@@ -1621,6 +1760,11 @@ $('#form-presupuesto').addEventListener('submit', (ev) => {
   ev.preventDefault();
   cambiarPresupuesto(monedaGastos, Number($('#campo-presupuesto').value) || 0);
 });
+$('#form-tu-mes').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  guardarTuMes();
+});
+for (const id of ['#pago-monto', '#pago-monto-usd']) $(id).addEventListener('input', mostrarCambioPago);
 $('#btn-presupuesto-ocultar').addEventListener('click', () => {
   guardarPresupuesto({ oculto: hoyISO().slice(0, 7) });
   renderAvisoPresupuesto();

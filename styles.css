@@ -231,6 +231,24 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .panel { padding: 16px; background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); }
 .panel h3 { margin: 0 0 4px; font-size: 1rem; }
 .panel .ayuda { margin: 0; }
+.tu-mes { margin-bottom: 12px; }
+.tu-mes ul { margin: 8px 0; padding: 0; list-style: none; }
+.tu-mes li { padding: 3px 0; }
+.tu-mes h4 { margin: 12px 0 4px; font-size: 0.95rem; }
+#mes-queda-monto { display: block; }
+#mes-queda.es-negativo #mes-queda-monto, .cambio-sube { color: var(--vencido); }
+#mes-barra { margin: 8px 0; border-radius: 4px; background: var(--borde); overflow: hidden; }
+#mes-queda p { margin: 6px 0 0; }
+#gastos { overflow-anchor: none; }
+#mes-cambios-lista li { display: flex; flex-wrap: wrap; gap: 2px 10px; border-bottom: 1px solid var(--borde); }
+#mes-cambios-lista span { flex: 1 1 120px; }
+#mes-cambios-lista small { color: var(--suave); font-variant-numeric: tabular-nums; }
+#form-tu-mes { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
+#form-tu-mes label { display: grid; flex: 1 1 160px; gap: 4px; max-width: 260px; font-size: 0.9rem; }
+#form-tu-mes label[hidden] { display: none; }
+#form-tu-mes p { flex-basis: 100%; margin: 0; }
+#pago-cambio { margin: 0; }
+#pago-cambio:empty { display: none; }
 #gastos-graficos { display: flex; flex-direction: column; gap: 12px; }
 .gastos-totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .gastos-totales .panel { display: flex; flex-direction: column; }
