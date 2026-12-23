@@ -1,11 +1,12 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 17;
+const VERSION = 18;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
 const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última copia y si hubo cambios después
+const CLAVE_COPIA_AUTO = 'vencimientos.copiaAuto'; // última copia automática en la cuenta: { uid, dia, huella }
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
 const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
 const CLAVE_VISTA = 'vencimientos.vista';       // 'lista', 'calendario' o 'gastos'
@@ -1103,7 +1104,10 @@ function renderRecordatorioCopia() {
   const info = infoCopia();
   const toca = !info.fecha || -diasHasta(info.fecha) >= DIAS_ENTRE_COPIAS;
   const pospuesto = info.posponer && diasHasta(info.posponer) > 0;
-  $('#recordatorio-copia').hidden = !(items.length && info.cambios && toca && !pospuesto);
+  // Con copias automáticas en la cuenta no hace falta recordarlo.
+  const auto = leerObjeto(CLAVE_COPIA_AUTO)?.dia;
+  const conAuto = !!auto && -diasHasta(auto) < DIAS_ENTRE_COPIAS;
+  $('#recordatorio-copia').hidden = !(items.length && info.cambios && toca && !pospuesto && !conAuto);
   $('#recordatorio-texto').textContent =
     `${textoUltimaCopia(info)} Si se borran los datos del navegador, perdés tus vencimientos.`;
 }
@@ -1166,12 +1170,16 @@ async function elegirCopia(archivo) {
     mensajeCopia('Ese archivo no es una copia de esta app o no tiene vencimientos. No se cambió nada.', true);
     return;
   }
-  const { lista, descartados } = copia;
+  mostrarCopia(copia, `“${archivo.name}”`);
+}
+
+// Muestra qué tiene la copia y espera la confirmación.
+function mostrarCopia({ lista, descartados }, nombre) {
   const nuevos = faltantes(lista).length;
   copiaElegida = lista;
   mensajeCopia('');
   $('#copia-contenido').textContent =
-    `“${archivo.name}” tiene ${plural(lista.length, 'vencimiento', 'vencimientos')}.` +
+    `${nombre} tiene ${plural(lista.length, 'vencimiento', 'vencimientos')}.` +
     (descartados ? ` Se ${descartados === 1 ? 'omite 1 registro dañado o repetido' : `omiten ${descartados} registros dañados o repetidos`}.` : '');
   $('#copia-agregar-texto').textContent = nuevos
     ? `Suma ${plural(nuevos, 'vencimiento', 'vencimientos')} y deja los actuales como están.`

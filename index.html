@@ -286,6 +286,12 @@
           <button type="button" id="btn-elegir-copia" class="btn btn-ghost">Elegir archivo…</button>
           <input type="file" id="input-importar" accept=".json,application/json" aria-label="Archivo de copia" hidden>
         </section>
+        <section id="copias-auto" hidden>
+          <h3>Copias automáticas</h3>
+          <p class="ayuda">Cada día con cambios se guarda una copia en tu cuenta. Se conservan las últimas 30. Elegí una para ver qué contiene antes de restaurarla.</p>
+          <button type="button" id="btn-copias-auto" class="btn btn-ghost">Ver copias</button>
+          <div id="copias-auto-lista" class="copias-lista" hidden></div>
+        </section>
         <section id="copia-deshacer" hidden>
           <h3>Deshacer la última restauración</h3>
           <p id="copia-deshacer-texto" class="ayuda"></p>
@@ -350,7 +356,13 @@
         <section>
           <h3 id="cuenta-usuario"></h3>
           <p id="cuenta-estado"></p>
+          <p id="cuenta-copias"></p>
           <button type="button" id="btn-sincronizar" class="btn">Sincronizar ahora</button>
+        </section>
+        <section>
+          <h3>Que solo entre esta cuenta</h3>
+          <p class="ayuda">Copia las reglas de seguridad con tu cuenta ya puesta, para pegarlas en Firebase. Hacelo una sola vez, con la cuenta que usás siempre.</p>
+          <button type="button" id="btn-copiar-reglas" class="btn btn-ghost">Copiar reglas</button>
         </section>
         <section>
           <label class="cuenta-check">

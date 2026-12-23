@@ -53,11 +53,11 @@ Es opcional: sin `firebase-config.js` configurado, la app no ofrece cuentas y to
 
 1. En https://console.firebase.google.com creá un proyecto.
 2. En **Authentication**, habilitá **Google** y, si querés, **Correo electrónico/contraseña**. En **Configuración > Dominios autorizados**, agregá los dominios donde se usa la app (por ejemplo `f-a-c.github.io` y `localhost`).
-3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`.
+3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`, con el identificador de tu cuenta (está en **Authentication → Usuarios**; una vez dentro de la app, también con **Cuenta → Copiar reglas**). Así ninguna otra cuenta puede usar la base.
 4. Para Google Calendar, habilitá **Google Calendar API** en https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
 5. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
 
-Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. También se sincroniza el presupuesto. Los avisos se activan en cada dispositivo.
+Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. También se sincroniza el presupuesto. Cada día con cambios se guarda una copia automática en `usuarios/<cuenta>/copias`, y se conservan las últimas 30. Los avisos se activan en cada dispositivo.
 
 ## Archivos
 

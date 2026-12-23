@@ -7,6 +7,7 @@
 // dispositivo y con la de la cuenta se sabe qué cambió en cada lado, y se combinan los cambios (ver fusionar).
 
 const CLAVE_SYNC = 'vencimientos.sync'; // { uid, base }
+const MAX_COPIAS_AUTO = 30; // una por día con cambios; las más viejas se borran
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 // Subir si cambia el formato de lo que se guarda en la cuenta: las apps más viejas dejan de sincronizar
 // hasta actualizarse, en lugar de perder los datos que no conocen. 2: monto en dólares aparte.
@@ -40,6 +41,7 @@ let sincronizando = false;
 let otraVez = false;
 let relojSync = 0;
 let estadoSync = { texto: '', error: false };
+let copiasSinPermiso = false; // faltan publicar las reglas nuevas
 
 // ---------- Datos ----------
 
@@ -153,6 +155,7 @@ async function combinarConLaCuenta() {
   reemplazarItems(final);
   guardarInfoSync(uid, combinada);
   if (!mismaLista(final, combinada)) otraVez = true;
+  guardarCopiaAuto(combinada).catch(errorCopiaAuto); // si falla, la sincronización ya quedó hecha
   alRenderizar?.();
 }
 
@@ -163,6 +166,82 @@ function reemplazarItems(lista) {
   localStorage.setItem(CLAVE, JSON.stringify(items));
   guardarInfoCopia({ cambios: true });
   render();
+}
+
+// ---------- Copias automáticas ----------
+
+const carpetaCopias = () => fb.collection(fb.db, 'usuarios', usuario.uid, 'copias');
+
+// Deja en la cuenta una copia por día, con la lista como quedó tras el último cambio de ese día.
+async function guardarCopiaAuto(lista) {
+  if (!lista.length) return; // una lista vacía no reemplaza una copia buena
+  const { uid } = usuario;
+  const datos = JSON.stringify(lista);
+  const [dia, huella] = [hoyISO(), huellaDe(datos)];
+  const ultima = leerObjeto(CLAVE_COPIA_AUTO);
+  if (ultima?.uid === uid && ultima.huella === huella) return;
+  const carpeta = carpetaCopias();
+  await fb.setDoc(fb.doc(carpeta, dia), { datos, cantidad: lista.length, guardada: fb.serverTimestamp() });
+  if (usuario?.uid !== uid) return;
+  copiasSinPermiso = false;
+  localStorage.setItem(CLAVE_COPIA_AUTO, JSON.stringify({ uid, dia, huella }));
+  renderRecordatorioCopia();
+  renderCuenta();
+  if (ultima?.uid === uid && ultima.dia === dia) return;
+  const dias = (await fb.getDocsFromServer(carpeta)).docs.map((d) => d.id).sort().reverse();
+  for (const viejo of dias.slice(MAX_COPIAS_AUTO)) await fb.deleteDoc(fb.doc(carpeta, viejo));
+}
+
+function errorCopiaAuto(error) {
+  if (error.code === 'permission-denied') copiasSinPermiso = true;
+  else console.error('No se pudo guardar la copia automática', error);
+  renderCuenta();
+}
+
+async function verCopiasAuto() {
+  const boton = $('#btn-copias-auto');
+  boton.disabled = true;
+  mensajeCopia('');
+  try {
+    const { docs } = await fb.getDocsFromServer(carpetaCopias());
+    const lista = $('#copias-auto-lista');
+    lista.replaceChildren(...docs.sort((a, b) => b.id.localeCompare(a.id)).map((d) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-ghost';
+      b.textContent = `${formatoFecha.format(deISO(d.id))} · ${plural(d.data().cantidad, 'vencimiento', 'vencimientos')}`;
+      b.addEventListener('click', () => {
+        try {
+          mostrarCopia(leerCopia(d.data().datos), `La copia del ${formatoFecha.format(deISO(d.id))}`);
+        } catch {
+          mensajeCopia('Esa copia no se puede leer. No se cambió nada.', true);
+        }
+      });
+      return b;
+    }));
+    lista.hidden = false;
+    if (!docs.length) mensajeCopia('Todavía no hay copias automáticas.');
+  } catch (error) {
+    mensajeCopia(error.code === 'permission-denied'
+      ? 'Falta publicar las reglas nuevas en Firebase. Se copian desde ☁️ Cuenta.' : 'No se pudieron consultar las copias. Revisá tu conexión a internet.', true);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+// Las reglas de firestore.rules, con el identificador de esta cuenta ya puesto.
+async function copiarReglas() {
+  try {
+    const r = await fetch('firestore.rules', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const reglas = (await r.text()).replace('IDENTIFICADOR_DE_TU_CUENTA', usuario.uid);
+    if (!reglas.includes(usuario.uid)) throw new Error('reglas');
+    await navigator.clipboard.writeText(reglas);
+    mensajeCuenta('Reglas copiadas. Pegalas en Firebase, en Firestore Database → Reglas, en lugar de las que están, y tocá Publicar.');
+  } catch (error) {
+    console.error('No se pudieron copiar las reglas', error);
+    mensajeCuenta('No se pudieron copiar las reglas. Revisá tu conexión y probá de nuevo.', true);
+  }
 }
 
 function escuchar() {
@@ -249,6 +328,7 @@ async function cerrarSesion() {
     return;
   }
   localStorage.removeItem(CLAVE_SYNC);
+  localStorage.removeItem(CLAVE_COPIA_AUTO);
   localStorage.removeItem(CLAVE_CALENDARIO); // es de la cuenta: vuelve al entrar de nuevo
   if (borrar) {
     localStorage.removeItem(CLAVE);
@@ -310,7 +390,7 @@ function errorSync(error) {
   if (!sinConexion) console.error('No se pudo sincronizar', error);
   ponerEstado({
     'app/esquema': 'Esta app es más vieja que la de tus otros dispositivos. Actualizala para seguir sincronizando.',
-    'permission-denied': 'La cuenta no tiene permiso para guardar. Revisá las reglas de Firestore.',
+    'permission-denied': 'Esta cuenta no tiene permiso para usar la app. Entrá con la cuenta dueña o revisá las reglas de Firestore.',
     'resource-exhausted': 'Se llegó al límite gratuito de hoy. Se vuelve a intentar más tarde.',
   }[error.code] || (sinConexion ? 'Sin conexión. Los cambios se suben cuando vuelva.' : 'No se pudo sincronizar. Tus datos siguen en este dispositivo.'), true);
 }
@@ -331,6 +411,14 @@ function renderCuenta() {
   $('#cuenta-activa').hidden = !usuario || !!elegir;
   $('#cuenta-usuario').textContent = usuario?.email || '';
   $('#cuenta-estado').textContent = estadoSync.texto;
+  $('#copias-auto').hidden = !usuario || !!elegir;
+  if (!usuario) {
+    $('#copias-auto-lista').hidden = true;
+    $('#copias-auto-lista').replaceChildren();
+  }
+  const auto = leerObjeto(CLAVE_COPIA_AUTO);
+  $('#cuenta-copias').textContent = copiasSinPermiso ? '⚠️ Las copias automáticas todavía no funcionan: faltan publicar las reglas nuevas en Firebase.'
+    : auto ? `Última copia automática: ${formatoFecha.format(deISO(auto.dia))}.` : '';
   $('#pie-datos').textContent = usuario && !elegir ? 'Los datos se guardan en este dispositivo y en tu cuenta.' : 'Los datos se guardan solo en este navegador.';
   if (!elegir) return;
   const enCuenta = remotoElegir.length;
@@ -365,6 +453,9 @@ if (FIREBASE_CONFIG) {
   $('#btn-cuenta-juntar').addEventListener('click', () => elegirPrimeraVez('juntar').catch(errorSync));
   $('#btn-cuenta-remoto').addEventListener('click', () => elegirPrimeraVez('cuenta').catch(errorSync));
   $('#btn-cuenta-cancelar').addEventListener('click', () => fb.signOut(fb.auth));
+  $('#btn-copiar-reglas').addEventListener('click', copiarReglas);
+  $('#btn-copias-auto').addEventListener('click', verCopiasAuto);
+  $('#btn-copia').addEventListener('click', () => { $('#copias-auto-lista').hidden = true; });
   $('#btn-sincronizar').addEventListener('click', () => reintentarSync());
   $('#btn-cerrar-sesion').addEventListener('click', () => cerrarSesion().catch(errorSync));
 

@@ -363,6 +363,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .copia p { margin: 0 0 8px; }
 .copia-panel { display: flex; flex-direction: column; gap: 16px; }
 .copia-panel section { padding-bottom: 16px; border-bottom: 1px solid var(--borde); }
+.copias-lista { display: grid; gap: 6px; max-height: 220px; margin-top: 8px; overflow-y: auto; }
+.copias-lista[hidden] { display: none; }
 .copia .ayuda { color: var(--suave); font-size: 0.9rem; }
 .copia .copia-mensaje { margin-bottom: 16px; padding: 8px 12px; border-radius: 8px; background: var(--pagado-bg); }
 .copia .copia-mensaje.es-error { background: var(--vencido-bg); }
