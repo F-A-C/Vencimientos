@@ -42,6 +42,14 @@
       </div>
     </section>
 
+    <section id="aviso-gcal" class="recordatorio" role="status" hidden>
+      <p>Hay cambios que todavía no pasaron a tu Google Calendar.</p>
+      <div class="recordatorio-acciones">
+        <button type="button" id="btn-aviso-gcal-despues" class="btn btn-sm btn-ghost">Después</button>
+        <button type="button" id="btn-aviso-gcal" class="btn btn-sm btn-primary">Actualizar</button>
+      </div>
+    </section>
+
     <section id="recordatorio-copia" class="recordatorio" aria-label="Recordatorio de copia de seguridad" hidden>
       <p id="recordatorio-texto"></p>
       <div class="recordatorio-acciones">
@@ -388,7 +396,17 @@
       <p class="ayuda">Te avisa una vez cuando un vencimiento entra en “Por vencer”, el día anterior, el mismo día y cuando ya venció.</p>
       <p class="ayuda">Los avisos llegan solo mientras la app está abierta en alguna pestaña, aunque esté minimizada. Si estaba cerrada, te avisa al abrirla.</p>
       <h3>Avisos con la app cerrada</h3>
-      <p class="ayuda">Descargá tus vencimientos y abrí el archivo con el calendario de tu celular o tu PC, que avisa aunque la app esté cerrada. En Google Calendar se carga desde la PC, en Configuración → Importar, y usa los avisos que tengas configurados ahí. Los que se repiten se agregan con todas sus repeticiones. Si después cambiás algo, volvé a descargarlo.</p>
+      <div id="gcal" class="gcal" hidden>
+        <strong>Google Calendar</strong>
+        <p id="gcal-estado"></p>
+        <p id="gcal-mensaje" class="copia-mensaje" role="status" hidden></p>
+        <div class="cuenta-botones">
+          <button type="button" id="btn-gcal" class="btn btn-primary"></button>
+          <button type="button" id="btn-gcal-desconectar" class="btn btn-ghost" hidden>Desconectar</button>
+        </div>
+      </div>
+      <strong>Otro calendario</strong>
+      <p class="ayuda">Descargá tus vencimientos y abrí el archivo con el calendario de tu celular o tu PC, que avisa aunque la app esté cerrada. Los que se repiten se agregan con todas sus repeticiones. Si después cambiás algo, volvé a descargarlo.</p>
       <button type="button" id="btn-calendario-externo" class="btn btn-ghost">Descargar para el calendario</button>
       <div class="dialogo-acciones">
         <button type="button" id="btn-cerrar-avisos" class="btn btn-ghost">Cerrar</button>
@@ -428,5 +446,6 @@
   <script src="firebase-config.js"></script>
   <script src="sync.js"></script>
   <script src="factura.js"></script>
+  <script src="gcalendar.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 16;
+const VERSION = 17;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -9,6 +9,7 @@ const CLAVE_COPIA = 'vencimientos.copia';       // cuándo se hizo la última co
 const CLAVE_ANTERIOR = 'vencimientos.anterior'; // datos previos a la última restauración, para deshacerla
 const CLAVE_AVISOS = 'vencimientos.avisos';     // si los avisos están activos y qué se avisó de cada vencimiento
 const CLAVE_VISTA = 'vencimientos.vista';       // 'lista', 'calendario' o 'gastos'
+const CLAVE_CALENDARIO = 'vencimientos.gcal'; // calendario de Google que creó la app
 const CLAVE_PRESUPUESTO = 'vencimientos.presupuesto'; // monto por mes de cada moneda
 const SEGUNDOS_DESHACER = 10;
 const MINUTOS_ENTRE_REVISIONES = 30;
@@ -65,6 +66,7 @@ let anioGastos = new Date().getFullYear();
 let monedaGastos = 'ARS';
 let mesGastos = null; // de 0 a 11, o null para todo el año
 let alGuardar = null; // lo usa sync.js para enterarse de los cambios
+let alRenderizar = null; // lo usa gcalendar.js para saber si hay algo que actualizar
 let pagandoId = null; // id del vencimiento que se está pagando
 let restaurar = null; // función que deshace la última acción
 let renovandoId = null; // id del vencimiento que se está renovando desde el formulario
@@ -231,6 +233,7 @@ function render() {
   renderResumen();
   renderCategorias();
   renderVista();
+  alRenderizar?.();
 }
 
 function renderResumen() {
@@ -1489,7 +1492,7 @@ function avisarVersion(nueva, alcanzaConRecargar) {
 async function actualizarVersion() {
   $('#btn-version-actualizar').disabled = true;
   // Se renuevan los archivos guardados por el navegador para que la recarga no use los viejos.
-  await Promise.allSettled(['./', 'app.js', 'styles.css', 'sync.js', 'firebase-config.js', 'factura.js'].map((f) => fetch(f, { cache: 'reload' })));
+  await Promise.allSettled(['./', 'app.js', 'styles.css', 'sync.js', 'firebase-config.js', 'factura.js', 'gcalendar.js'].map((f) => fetch(f, { cache: 'reload' })));
   location.reload();
 }
 

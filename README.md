@@ -24,6 +24,7 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - **Compartir con la app**: en Android, con la app instalada, se puede compartir una foto o un PDF desde Gmail, WhatsApp o la galería y se abre el formulario completado.
 - **Recuerda cada empresa**: la próxima factura toma el nombre, el tipo, el grupo y la repetición de la anterior. Si ya está cargada, ofrece actualizarla.
 - **Cuotas** (por ejemplo, 3 de 12): avanzan solas con cada pago y terminan en la última.
+- **Google Calendar** (opcional, con la cuenta): crea un calendario “Vencimientos” que avisa a las 9 aunque la app esté cerrada. La app solo puede tocar ese calendario. Google da el permiso por una hora: si después hay cambios, se pasan con **Actualizar**.
 - **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se sincroniza con la cuenta, pero no va en la copia de seguridad.
 - **Descargar para Excel**: los gastos del año o del mes en un archivo CSV.
 - **Descargar para el calendario** (en Avisos): un archivo `.ics` para Google Calendar o el calendario del celular, que avisan con la app cerrada.
@@ -53,12 +54,14 @@ Es opcional: sin `firebase-config.js` configurado, la app no ofrece cuentas y to
 1. En https://console.firebase.google.com creá un proyecto.
 2. En **Authentication**, habilitá **Google** y, si querés, **Correo electrónico/contraseña**. En **Configuración > Dominios autorizados**, agregá los dominios donde se usa la app (por ejemplo `f-a-c.github.io` y `localhost`).
 3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`.
-4. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
+4. Para Google Calendar, habilitá **Google Calendar API** en https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
+5. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
 
 Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. También se sincroniza el presupuesto. Los avisos se activan en cada dispositivo.
 
 ## Archivos
 
+- `gcalendar.js`: avisos en Google Calendar.
 - `factura.js` y `lector/`: lectura de fotos y PDF. En `lector/` están las bibliotecas de terceros (ver `lector/LEEME.md`).
 - `sync.js`, `firebase-config.js` y `firestore.rules`: cuentas y sincronización.
 - `index.html`, `styles.css`, `app.js`: la app.

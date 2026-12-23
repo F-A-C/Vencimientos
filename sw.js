@@ -4,10 +4,10 @@
 // Siempre se pide primero la versión del servidor; la copia guardada se usa solo si no responde.
 
 const PREFIJO = 'vencimientos-app-';
-const CACHE = `${PREFIJO}4`;
+const CACHE = `${PREFIJO}5`;
 const COMPARTIDO = 'vencimientos-compartido'; // archivo recibido con Compartir, hasta que la app lo lee
 const ARCHIVOS = [
-  './', 'styles.css', 'app.js', 'firebase-config.js', 'sync.js', 'factura.js', 'manifest.json',
+  './', 'styles.css', 'app.js', 'firebase-config.js', 'sync.js', 'factura.js', 'gcalendar.js', 'manifest.json',
   'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-apple.png',
 ];
 
