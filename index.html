@@ -192,6 +192,12 @@
     <form id="formulario" method="dialog" class="formulario">
       <h2 id="dialogo-titulo">Nuevo vencimiento</h2>
       <input type="hidden" id="campo-id">
+      <div class="factura">
+        <button type="button" id="btn-factura" class="btn">📷 Completar con foto o PDF</button>
+        <input type="file" id="archivo-factura" accept="image/*,application/pdf" hidden>
+        <p id="factura-estado" role="status" hidden></p>
+        <p class="ayuda">Se lee en tu dispositivo: no se envía ni se guarda.</p>
+      </div>
       <label>Tipo
         <select id="campo-tipo"></select>
       </label>
@@ -408,5 +414,6 @@
   <script src="app.js"></script>
   <script src="firebase-config.js"></script>
   <script src="sync.js"></script>
+  <script src="factura.js"></script>
 </body>
 </html>

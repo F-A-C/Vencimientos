@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 14;
+const VERSION = 15;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -1443,7 +1443,7 @@ function avisarVersion(nueva, alcanzaConRecargar) {
 async function actualizarVersion() {
   $('#btn-version-actualizar').disabled = true;
   // Se renuevan los archivos guardados por el navegador para que la recarga no use los viejos.
-  await Promise.allSettled(['./', 'app.js', 'styles.css', 'sync.js', 'firebase-config.js'].map((f) => fetch(f, { cache: 'reload' })));
+  await Promise.allSettled(['./', 'app.js', 'styles.css', 'sync.js', 'firebase-config.js', 'factura.js'].map((f) => fetch(f, { cache: 'reload' })));
   location.reload();
 }
 

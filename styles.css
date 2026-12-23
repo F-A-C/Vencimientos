@@ -166,6 +166,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .formulario label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 .formulario label.check { flex-direction: row; align-items: center; gap: 8px; }
 .formulario label.check input { width: auto; }
+.factura { display: grid; gap: 6px; }
+.factura .btn { justify-content: center; }
+.factura p { margin: 0; font-size: 0.85rem; }
+.factura .es-error { color: var(--vencido); }
+.formulario .completado { border-color: var(--primario); box-shadow: inset 3px 0 0 var(--primario); }
 .con-sufijo { display: flex; align-items: center; gap: 8px; }
 .con-sufijo input { width: 6em; }
 .con-sufijo span { white-space: nowrap; color: var(--suave); }

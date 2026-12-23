@@ -20,6 +20,7 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - **Vista de calendario**: el mes completo con los vencimientos de cada día. Al tocar un día se ven sus vencimientos y **+ Nuevo** propone esa fecha. Las próximas repeticiones aparecen como previstas.
 - **Resumen de gastos**: totales del año o de un mes, separados en pagado y sin pagar, con gráficos por mes y por tipo y una tabla con el detalle. Lo pagado cuenta en el mes en que se pagó; lo que falta pagar, en el mes en que vence.
 - Montos en pesos, en dólares o en los dos a la vez (por ejemplo, el resumen de una tarjeta). Los totales de cada moneda van por separado, sin conversión.
+- **Completar con foto o PDF**: lee el nombre, el vencimiento y el total de una factura y completa el formulario para que lo revises. Se lee en el dispositivo: el archivo no se envía ni se guarda. La primera vez descarga el lector (unos 8 MB).
 - **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se guarda en cada navegador y no va en la copia de seguridad.
 - **Descargar para Excel**: los gastos del año o del mes en un archivo CSV.
 - **Descargar para el calendario** (en Avisos): un archivo `.ics` para Google Calendar o el calendario del celular, que avisan con la app cerrada.
@@ -55,6 +56,7 @@ Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin co
 
 ## Archivos
 
+- `factura.js` y `lector/`: lectura de fotos y PDF. En `lector/` están las bibliotecas de terceros (ver `lector/LEEME.md`).
 - `sync.js`, `firebase-config.js` y `firestore.rules`: cuentas y sincronización.
 - `index.html`, `styles.css`, `app.js`: la app.
 - `manifest.json` e `iconos/`: nombre e íconos de la app instalada.
