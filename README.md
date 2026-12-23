@@ -21,7 +21,10 @@ Está hecha solo con HTML, CSS y JavaScript, sin servidor ni base de datos, así
 - **Resumen de gastos**: totales del año o de un mes, separados en pagado y sin pagar, con gráficos por mes y por tipo y una tabla con el detalle. Lo pagado cuenta en el mes en que se pagó; lo que falta pagar, en el mes en que vence.
 - Montos en pesos, en dólares o en los dos a la vez (por ejemplo, el resumen de una tarjeta). Los totales de cada moneda van por separado, sin conversión.
 - **Completar con foto o PDF**: lee el nombre, el vencimiento y el total de una factura y completa el formulario para que lo revises. Se lee en el dispositivo: el archivo no se envía ni se guarda. La primera vez descarga el lector (unos 8 MB).
-- **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se guarda en cada navegador y no va en la copia de seguridad.
+- **Compartir con la app**: en Android, con la app instalada, se puede compartir una foto o un PDF desde Gmail, WhatsApp o la galería y se abre el formulario completado.
+- **Recuerda cada empresa**: la próxima factura toma el nombre, el tipo, el grupo y la repetición de la anterior. Si ya está cargada, ofrece actualizarla.
+- **Cuotas** (por ejemplo, 3 de 12): avanzan solas con cada pago y terminan en la última.
+- **Presupuesto por mes** para cada moneda, con aviso si te pasás. Se sincroniza con la cuenta, pero no va en la copia de seguridad.
 - **Descargar para Excel**: los gastos del año o del mes en un archivo CSV.
 - **Descargar para el calendario** (en Avisos): un archivo `.ics` para Google Calendar o el calendario del celular, que avisan con la app cerrada.
 - **Deshacer** durante 10 segundos después de pagar, desmarcar o borrar. Al desmarcar un pago que se repite, se quita el siguiente que se había creado.
@@ -52,7 +55,7 @@ Es opcional: sin `firebase-config.js` configurado, la app no ofrece cuentas y to
 3. En **Firestore Database**, creá la base en modo de producción y pegá en **Reglas** el contenido de `firestore.rules`.
 4. Agregá una app **Web** y copiá su configuración en `firebase-config.js`.
 
-Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. El presupuesto y los avisos no se sincronizan.
+Los datos quedan en el dispositivo y en el documento `usuarios/<cuenta>`. Sin conexión la app funciona igual y sincroniza al volver. También se sincroniza el presupuesto. Los avisos se activan en cada dispositivo.
 
 ## Archivos
 

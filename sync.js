@@ -10,7 +10,8 @@ const CLAVE_SYNC = 'vencimientos.sync'; // { uid, base }
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 // Subir si cambia el formato de lo que se guarda en la cuenta: las apps más viejas dejan de sincronizar
 // hasta actualizarse, en lugar de perder los datos que no conocen. 2: monto en dólares aparte.
-const ESQUEMA = 2;
+// 3: cuotas, empresa y presupuesto.
+const ESQUEMA = 3;
 
 const ERRORES_CUENTA = {
   'auth/invalid-credential': 'El correo o la contraseña no son correctos.',
@@ -71,6 +72,14 @@ function leerRemoto(copia) {
   return lista.map(normalizar).filter(Boolean);
 }
 
+// Presupuesto de este dispositivo tal como se guarda en la cuenta, o null si nunca se puso.
+function presupuestoLocal() {
+  const p = leerObjeto(CLAVE_PRESUPUESTO);
+  if (!p || (!p.modificado && !p.ARS && !p.USD)) return null;
+  // Los anteriores a la versión 16 no tienen la hora: valen menos que cualquier cambio nuevo.
+  return { ARS: Number(p.ARS) || 0, USD: Number(p.USD) || 0, modificado: Number(p.modificado) || 1 };
+}
+
 // ---------- Sincronizar ----------
 
 function programarSync(espera = 400) {
@@ -105,16 +114,27 @@ async function combinarConLaCuenta() {
   const info = infoSync();
   if (info?.uid !== uid) return;
   const local = cargar();
-  const combinada = await fb.runTransaction(fb.db, async (t) => {
-    const remoto = leerRemoto(await t.get(documento()));
+  const { combinada, presupuesto } = await fb.runTransaction(fb.db, async (t) => {
+    const copia = await t.get(documento());
+    const remoto = leerRemoto(copia);
+    // El presupuesto es un solo dato: queda el más nuevo.
+    const suyo = copia.data()?.presupuesto;
+    const mio = presupuestoLocal();
+    const subir = mio && !(suyo?.modificado >= mio.modificado);
+    const elegido = (subir ? mio : suyo) || null;
     // Si la cuenta está vacía se vuelve a subir todo, en lugar de tomarlo como que se borró.
     const lista = remoto ? fusionar(info.base, local, remoto) : local;
-    if (!remoto || !mismaLista(lista, remoto)) {
-      t.set(documento(), { datos: JSON.stringify(lista), esquema: ESQUEMA, actualizado: fb.serverTimestamp() });
+    if (!remoto || subir || !mismaLista(lista, remoto)) {
+      t.set(documento(), { datos: JSON.stringify(lista), presupuesto: elegido, esquema: ESQUEMA, actualizado: fb.serverTimestamp() });
     }
-    return lista;
+    return { combinada: lista, presupuesto: elegido };
   });
   if (usuario?.uid !== uid || infoSync()?.uid !== uid) return; // se cerró la sesión mientras tanto
+  if (presupuesto && presupuesto.modificado >= (presupuestoLocal()?.modificado || 0)) {
+    const antes = JSON.stringify(presupuestoLocal());
+    guardarPresupuesto({ ARS: Number(presupuesto.ARS) || 0, USD: Number(presupuesto.USD) || 0, modificado: presupuesto.modificado });
+    if (JSON.stringify(presupuestoLocal()) !== antes) render();
+  }
   // Puede haber cambios hechos durante la espera: se conservan y se suben en la próxima vuelta.
   const actual = cargar();
   const final = fusionar(local, actual, combinada);
@@ -135,7 +155,7 @@ function reemplazarItems(lista) {
 function escuchar() {
   dejarDeEscuchar?.();
   dejarDeEscuchar = fb.onSnapshot(documento(), (copia) => {
-    const texto = copia.data()?.datos ?? null;
+    const texto = JSON.stringify([copia.data()?.datos, copia.data()?.presupuesto?.modificado]);
     if (copia.metadata.fromCache || copia.metadata.hasPendingWrites || texto === ultimoRemoto) return;
     ultimoRemoto = texto;
     programarSync(0);
@@ -219,6 +239,7 @@ async function cerrarSesion() {
   if (borrar) {
     localStorage.removeItem(CLAVE);
     localStorage.removeItem(CLAVE_ANTERIOR);
+    localStorage.removeItem(CLAVE_PRESUPUESTO);
     items = [];
     ocultarDeshacer();
     render();

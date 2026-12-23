@@ -171,6 +171,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .factura p { margin: 0; font-size: 0.85rem; }
 .factura .es-error { color: var(--vencido); }
 .formulario .completado { border-color: var(--primario); box-shadow: inset 3px 0 0 var(--primario); }
+.cuotas { display: grid; gap: 4px; font-size: 0.9rem; }
+.factura-existente { display: grid; justify-items: start; gap: 8px; padding: 10px 12px; border-radius: var(--radio); background: var(--proximo-bg); }
 .con-sufijo { display: flex; align-items: center; gap: 8px; }
 .con-sufijo input { width: 6em; }
 .con-sufijo span { white-space: nowrap; color: var(--suave); }

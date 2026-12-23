@@ -213,8 +213,14 @@ function interpretarFactura(palabras) {
   const lineas = armarLineas(palabras.filter((p) => p.t.trim()));
   const montos = leerMontos(lineas);
   const etiquetas = buscarEtiquetas(lineas, ETIQUETAS_MONTO);
+  const empresa = leerEmpresa(lineas);
+  // En un resumen de tarjeta las cuotas son de cada compra, no del resumen.
+  const cuota = empresa.tipo !== 'tarjeta' && lineas.map((l) => l.texto.match(/\bcuota\s*(?:n[°ºro.]*\s*)?(\d{1,2})\s*(?:de|\/)\s*(\d{1,2})(?![\d/])/i)).find(Boolean);
+  const enCuotas = cuota && Number(cuota[1]) >= 1 && Number(cuota[1]) <= Number(cuota[2]);
   return {
-    ...leerEmpresa(lineas),
+    ...empresa,
+    cuota: enCuotas ? Number(cuota[1]) : null,
+    cuotas: enCuotas ? Number(cuota[2]) : null,
     fecha: elegir(leerFechas(lineas), buscarEtiquetas(lineas, ETIQUETAS_FECHA))?.valor || '',
     monto: elegir(montos.filter((m) => m.moneda === 'ARS'), etiquetas)?.valor ?? null,
     montoUsd: elegir(montos.filter((m) => m.moneda === 'USD'), etiquetas)?.valor ?? null,
@@ -352,26 +358,85 @@ function mensajeFactura(texto, error = false) {
 function limpiarFactura() {
   lecturaActual++;
   mensajeFactura('');
+  $('#factura-existente').hidden = true;
   $('#btn-factura').disabled = false;
   document.querySelectorAll('#formulario .completado').forEach((c) => c.classList.remove('completado'));
 }
 
-function completarFormulario(datos) {
-  const completar = (sel, valor) => {
-    $(sel).value = valor;
-    $(sel).classList.add('completado');
+const simplificar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Los vencimientos ya cargados de la misma empresa, del más nuevo al más viejo.
+function buscarConocidos(empresa) {
+  const clave = simplificar(empresa);
+  if (clave.length < 3) return [];
+  const deEmpresa = items.filter((it) => simplificar(it.empresa) === clave);
+  const conocidos = deEmpresa.length ? deEmpresa : items.filter((it) => ` ${simplificar(it.descripcion)} `.includes(` ${clave} `));
+  return conocidos.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+function marcarCompletado(sel, valor) {
+  $(sel).value = valor;
+  $(sel).classList.add('completado');
+}
+
+function completarFechaYMontos(datos) {
+  if (datos.fecha) marcarCompletado('#campo-fecha', datos.fecha);
+  if (datos.monto) marcarCompletado('#campo-monto', datos.monto);
+  if (datos.montoUsd) marcarCompletado('#campo-monto-usd', datos.montoUsd);
+}
+
+// Si la factura es de un vencimiento que ya está cargado, conviene actualizarlo y no crear otro.
+function ofrecerExistente(conocidos, datos) {
+  const dias = (it) => Math.abs(deISO(it.fecha) - deISO(datos.fecha)) / 86400000;
+  const pagado = conocidos.find((it) => it.pagado && it.fecha === datos.fecha);
+  const pendiente = conocidos.filter((it) => !it.pagado && dias(it) <= 20).sort((a, b) => dias(a) - dias(b))[0];
+  const cual = pagado || pendiente;
+  if (!cual) return;
+  $('#factura-existente').hidden = false;
+  $('#factura-existente-texto').textContent = `Ya tenés “${cual.descripcion}” ${cual === pagado ? 'resuelto' : 'sin resolver'}, con vencimiento el ${formatoFecha.format(deISO(cual.fecha))}.`;
+  $('#btn-factura-actualizar').hidden = cual === pagado;
+  $('#btn-factura-actualizar').onclick = () => {
+    const actual = items.find((x) => x.id === cual.id); // pudo cambiar en otro dispositivo
+    limpiarFactura();
+    if (!actual) return mensajeFactura('Ese vencimiento ya no está. Podés guardar este como nuevo.', true);
+    llenarFormulario({ ...actual, empresa: datos.descripcion });
+    completarFechaYMontos(datos);
+    mensajeFactura('Vas a actualizar el que ya tenías. Revisá los campos marcados y guardá.');
   };
+}
+
+function completarFormulario(datos) {
+  const completar = marcarCompletado;
+  const esNuevo = !$('#campo-id').value && !renovandoId;
+  const conocidos = esNuevo && datos.descripcion ? buscarConocidos(datos.descripcion) : [];
+  // Con dos servicios de la misma empresa (dos casas, dos tarjetas) no se puede saber cuál es.
+  const varios = new Set(conocidos.map((it) => `${it.descripcion}|${it.categoria}`)).size > 1;
+  const previo = varios ? null : conocidos[0];
+  let recordado = '';
   // La descripción y el tipo que ya estén puestos se respetan.
   if (!$('#campo-descripcion').value.trim() && datos.descripcion) {
-    completar('#campo-descripcion', datos.descripcion);
-    if (datos.tipo) {
-      completar('#campo-tipo', datos.tipo);
+    completar('#campo-descripcion', previo?.descripcion || datos.descripcion);
+    if (previo?.tipo || datos.tipo) {
+      completar('#campo-tipo', previo?.tipo || datos.tipo);
       $('#campo-tipo').dispatchEvent(new Event('change'));
     }
+    if (previo) {
+      if (previo.categoria && !$('#campo-categoria').value) completar('#campo-categoria', previo.categoria);
+      if (previo.repeticion && !$('#campo-repeticion').value) completar('#campo-repeticion', previo.repeticion);
+      completar('#campo-aviso', avisoDe(previo));
+      recordado = ' Usé el nombre, el grupo y la repetición de la última vez.';
+    }
   }
-  if (datos.fecha) completar('#campo-fecha', datos.fecha);
-  if (datos.monto) completar('#campo-monto', datos.monto);
-  if (datos.montoUsd) completar('#campo-monto-usd', datos.montoUsd);
+  if (datos.descripcion) $('#campo-empresa').value = datos.descripcion;
+  completarFechaYMontos(datos);
+  if (datos.cuotas && !$('#campo-cuotas').value) {
+    if (!$('#campo-repeticion').value) completar('#campo-repeticion', 'mensual');
+    completar('#campo-cuota', datos.cuota);
+    completar('#campo-cuotas', datos.cuotas);
+  }
+  actualizarCuotas();
+  if (varios) recordado = ` Tenés varios de ${datos.descripcion}: revisá el nombre y el grupo.`;
+  if (!varios && datos.fecha) ofrecerExistente(conocidos, datos);
 
   const faltan = [
     !$('#campo-descripcion').value.trim() && 'el nombre',
@@ -383,14 +448,17 @@ function completarFormulario(datos) {
     return;
   }
   const lista = new Intl.ListFormat('es').format(faltan);
-  mensajeFactura(`Revisá los campos marcados antes de guardar: puede haber números mal leídos.${faltan.length ? ` No encontré ${lista}.` : ''}`);
+  mensajeFactura(`Revisá los campos marcados antes de guardar: puede haber números mal leídos.${recordado}${faltan.length ? ` No encontré ${lista}.` : ''}`);
 }
 
 $('#btn-factura').addEventListener('click', () => $('#archivo-factura').click());
-$('#archivo-factura').addEventListener('change', async (ev) => {
+$('#archivo-factura').addEventListener('change', (ev) => {
   const [archivo] = ev.target.files;
+  if (archivo) procesarArchivo(archivo);
   ev.target.value = '';
-  if (!archivo) return;
+});
+
+async function procesarArchivo(archivo) {
   limpiarFactura();
   const lectura = lecturaActual;
   const vigente = () => lectura === lecturaActual;
@@ -404,5 +472,25 @@ $('#archivo-factura').addEventListener('change', async (ev) => {
   } finally {
     if (vigente()) $('#btn-factura').disabled = false;
   }
-});
+}
 $('#dialogo').addEventListener('close', limpiarFactura);
+
+// ---------- Compartir desde otra app ----------
+
+// El archivo lo deja sw.js. Se borra apenas se toma, y también si quedó alguno sin usar.
+async function abrirCompartido() {
+  const COMPARTIDO = 'vencimientos-compartido';
+  if (!('caches' in window)) return;
+  if (!new URLSearchParams(location.search).has('compartido')) {
+    await caches.delete(COMPARTIDO);
+    return;
+  }
+  history.replaceState(null, '', location.pathname);
+  const respuesta = await (await caches.open(COMPARTIDO)).match('archivo');
+  const contenido = await respuesta?.blob();
+  await caches.delete(COMPARTIDO);
+  abrirFormulario(null);
+  if (!contenido) return mensajeFactura('No llegó el archivo. Probá elegirlo con el botón de arriba.', true);
+  await procesarArchivo(new File([contenido], decodeURIComponent(respuesta.headers.get('x-nombre') || ''), { type: contenido.type }));
+}
+abrirCompartido().catch((error) => console.error('No se pudo abrir lo compartido', error));

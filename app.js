@@ -1,7 +1,7 @@
 'use strict';
 
 // Número de versión: sumale 1 en cada publicación. Las apps abiertas lo comparan para avisar que hay una nueva.
-const VERSION = 15;
+const VERSION = 16;
 const PAGINA_PUBLICADA = 'https://f-a-c.github.io/Vencimientos/';
 
 const CLAVE = 'vencimientos.v1';
@@ -91,6 +91,8 @@ function normalizar(d) {
   const numero = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
   // Hasta la versión 13 había un solo monto, con su moneda.
   const soloDolares = d.moneda === 'USD' && d.montoUsd === undefined;
+  const [cuota, cuotas] = [Number(d.cuota), Number(d.cuotas)];
+  const conCuotas = !!REPETICIONES[d.repeticion] && Number.isInteger(cuota) && Number.isInteger(cuotas) && cuota >= 1 && cuota <= cuotas;
   return {
     id: typeof d.id === 'string' ? d.id : nuevoId(),
     tipo,
@@ -100,8 +102,11 @@ function normalizar(d) {
     montoUsd: numero(soloDolares ? d.monto : d.montoUsd),
     categoria: typeof d.categoria === 'string' ? d.categoria : '',
     repeticion: REPETICIONES[d.repeticion] ? d.repeticion : '',
+    cuota: conCuotas ? cuota : null, // cuota 3 de 12: al pagar la última no se crea otra
+    cuotas: conCuotas ? cuotas : null,
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
     notas: typeof d.notas === 'string' ? d.notas : '',
+    empresa: typeof d.empresa === 'string' ? d.empresa : '', // nombre leído en la factura, para reconocer las próximas
     pagado: !!d.pagado,
     // Vacía en los que se pagaron antes de que la app guardara este dato.
     fechaPago: d.pagado && /^\d{4}-\d{2}-\d{2}$/.test(d.fechaPago) ? d.fechaPago : '',
@@ -357,7 +362,7 @@ function renderLista(lista) {
     if (it.repeticion) {
       const r = document.createElement('span');
       r.className = 'repite';
-      r.textContent = ` ↻ ${REPETICIONES[it.repeticion].nombre}`;
+      r.textContent = ` ↻ ${REPETICIONES[it.repeticion].nombre}${it.cuotas ? ` · cuota ${it.cuota} de ${it.cuotas}` : ''}`;
       desc.append(r);
     }
     if (it.notas) {
@@ -428,10 +433,11 @@ function conMayuscula(texto) {
 function previstosDelMes(lista, mes) {
   const previstos = [];
   for (const item of lista) {
-    const rep = REPETICIONES[item.repeticion];
+    const rep = repeticionSiguiente(item);
     if (!rep || item.pagado || item.siguienteCreado) continue;
+    let quedan = item.cuotas ? item.cuotas - item.cuota : Infinity;
     let fecha = sumarMeses(item.fecha, rep.meses);
-    while (fecha.slice(0, 7) < mes) fecha = sumarMeses(fecha, rep.meses);
+    while (fecha.slice(0, 7) < mes && --quedan) fecha = sumarMeses(fecha, rep.meses);
     if (fecha.slice(0, 7) === mes) previstos.push({ item, fecha });
   }
   return previstos;
@@ -741,6 +747,13 @@ function guardarPresupuesto(cambios) {
   localStorage.setItem(CLAVE_PRESUPUESTO, JSON.stringify({ ...leerObjeto(CLAVE_PRESUPUESTO), ...cambios }));
 }
 
+function cambiarPresupuesto(moneda, monto) {
+  // La hora del cambio permite saber cuál es el más nuevo al sincronizar.
+  guardarPresupuesto({ [moneda]: monto, oculto: '', modificado: Date.now() });
+  render();
+  alGuardar?.();
+}
+
 // Total de un mes ("2026-12") entre lo pagado y lo que falta pagar, sin filtros.
 function totalDelMes(mes, moneda) {
   return sumarGastos(gastosEn(moneda, items.filter((it) => fechaGasto(it).startsWith(mes)))).total;
@@ -748,7 +761,7 @@ function totalDelMes(mes, moneda) {
 
 function renderPresupuesto() {
   const presupuesto = presupuestoDe(monedaGastos);
-  $('#campo-presupuesto').value = presupuesto || '';
+  if (document.activeElement !== $('#campo-presupuesto')) $('#campo-presupuesto').value = presupuesto || '';
   $('#campo-presupuesto').setAttribute('aria-label', `Presupuesto por mes en ${MONEDAS[monedaGastos]}`);
   const hoy = hoyISO();
   const mes = mesGastos === null ? hoy.slice(0, 7) : `${anioGastos}-${String(mesGastos + 1).padStart(2, '0')}`;
@@ -811,7 +824,13 @@ function elegirMes(mes) {
 
 // ---------- Formulario ----------
 
-function abrirFormulario(item, { titulo, renovarDe, fecha } = {}) {
+function abrirFormulario(item, opciones) {
+  llenarFormulario(item, opciones);
+  $('#dialogo').showModal();
+  $('#campo-descripcion').focus();
+}
+
+function llenarFormulario(item, { titulo, renovarDe, fecha } = {}) {
   renovandoId = renovarDe || null;
   $('#dialogo-titulo').textContent = titulo || (item?.id ? 'Editar vencimiento' : 'Nuevo vencimiento');
   $('#campo-id').value = item?.id || '';
@@ -826,12 +845,24 @@ function abrirFormulario(item, { titulo, renovarDe, fecha } = {}) {
   $('#campo-notas').value = item?.notas || '';
   $('#campo-pagado').checked = !!item?.pagado;
   $('#campo-fecha-pago').value = item?.fechaPago || '';
+  $('#campo-cuota').value = item?.cuota ?? '';
+  $('#campo-cuotas').value = item?.cuotas ?? '';
+  $('#campo-empresa').value = item?.empresa || '';
   actualizarFormularioSegunTipo();
-  $('#dialogo').showModal();
-  $('#campo-descripcion').focus();
+  actualizarCuotas();
 }
 
 // Ajusta los textos del formulario según el tipo elegido.
+function actualizarCuotas() {
+  const seRepite = !!$('#campo-repeticion').value;
+  $('#fila-cuotas').hidden = !seRepite;
+  const [cuota, cuotas] = [Number($('#campo-cuota').value), Number($('#campo-cuotas').value)];
+  let error = '';
+  if (seRepite && cuota && !cuotas) error = 'Completá el total de cuotas.';
+  if (seRepite && cuotas && cuota > cuotas) error = 'El total no puede ser menor que la cuota actual.';
+  $('#campo-cuotas').setCustomValidity(error);
+}
+
 function actualizarFormularioSegunTipo() {
   const tipo = TIPOS[$('#campo-tipo').value] || TIPOS[TIPO_DEFECTO];
   $('#texto-pagado').textContent = ACCIONES[tipo.accion].hecho;
@@ -853,6 +884,7 @@ function guardarFormulario() {
   const id = $('#campo-id').value;
   const aviso = parseInt($('#campo-aviso').value, 10);
   const tipo = $('#campo-tipo').value;
+  const conCuotas = $('#campo-repeticion').value && Number($('#campo-cuotas').value) > 0;
   const datos = {
     tipo: TIPOS[tipo] ? tipo : TIPO_DEFECTO,
     descripcion: $('#campo-descripcion').value.trim(),
@@ -861,8 +893,11 @@ function guardarFormulario() {
     montoUsd: leerMonto('#campo-monto-usd'),
     categoria: $('#campo-categoria').value.trim(),
     repeticion: $('#campo-repeticion').value,
+    cuota: conCuotas ? Number($('#campo-cuota').value) || 1 : null,
+    cuotas: conCuotas ? Number($('#campo-cuotas').value) : null,
     aviso: Number.isInteger(aviso) && aviso >= 0 ? aviso : TIPOS[tipo].aviso,
     notas: $('#campo-notas').value.trim(),
+    empresa: $('#campo-empresa').value,
     pagado: $('#campo-pagado').checked,
     fechaPago: $('#campo-pagado').checked ? $('#campo-fecha-pago').value : '',
   };
@@ -898,14 +933,19 @@ function guardarFormulario() {
 }
 
 // Al pagar un vencimiento que se repite, se crea el próximo automáticamente.
+// Cada cuánto se repite, o nada si ya no hay otro después (la última cuota).
+function repeticionSiguiente(item) {
+  return item.cuotas && item.cuota >= item.cuotas ? null : REPETICIONES[item.repeticion];
+}
+
 function crearSiguiente(item) {
-  const rep = REPETICIONES[item.repeticion];
+  const rep = repeticionSiguiente(item);
   if (!rep || item.siguienteCreado) return;
   const fecha = sumarMeses(item.fecha, rep.meses);
   const serie = item.serie || item.id;
   // El mismo id en todos los dispositivos evita que aparezca repetido si se paga en dos a la vez.
   const id = `${serie}_${fecha}`;
-  items.push({ ...item, id: items.some((x) => x.id === id) ? nuevoId() : id, fecha, pagado: false, fechaPago: '', siguienteCreado: false, serie });
+  items.push({ ...item, id: items.some((x) => x.id === id) ? nuevoId() : id, fecha, pagado: false, fechaPago: '', siguienteCreado: false, serie, cuota: item.cuotas ? item.cuota + 1 : null });
   item.siguienteCreado = true;
 }
 
@@ -966,9 +1006,15 @@ function abrirPago(item) {
   $('#pago-monto').value = item.monto ?? '';
   $('#pago-monto-usd').value = item.montoUsd ?? '';
   $('#pago-fecha').value = hoyISO();
-  const rep = REPETICIONES[item.repeticion];
-  $('#pago-siguiente').textContent = rep && !item.siguienteCreado
-    ? `Se crea el próximo para el ${formatoFecha.format(deISO(sumarMeses(item.fecha, rep.meses)))} con los mismos montos.` : '';
+  const rep = repeticionSiguiente(item);
+  let siguiente = '';
+  if (item.cuotas && !rep) siguiente = `Es la última cuota (${item.cuota} de ${item.cuotas}): no se crea otra.`;
+  else if (rep && !item.siguienteCreado) {
+    const fecha = formatoFecha.format(deISO(sumarMeses(item.fecha, rep.meses)));
+    siguiente = item.cuotas ? `Se crea la cuota ${item.cuota + 1} de ${item.cuotas} para el ${fecha} con los mismos montos.`
+      : `Se crea el próximo para el ${fecha} con los mismos montos.`;
+  }
+  $('#pago-siguiente').textContent = siguiente;
   $('#dialogo-pago').showModal();
   $(item.montoUsd && !item.monto ? '#pago-monto-usd' : '#pago-monto').select();
 }
@@ -1325,7 +1371,7 @@ async function probarAvisos() {
 function reglaRepeticion(item) {
   const dia = Number(item.fecha.slice(8));
   const dias = dia > 28 ? `;BYMONTHDAY=${[28, 29, 30, 31].filter((d) => d <= dia).join(',')};BYSETPOS=-1` : '';
-  return `RRULE:FREQ=MONTHLY;INTERVAL=${REPETICIONES[item.repeticion].meses}${dias}`;
+  return `RRULE:FREQ=MONTHLY;INTERVAL=${REPETICIONES[item.repeticion].meses}${dias}${item.cuotas ? `;COUNT=${item.cuotas - item.cuota + 1}` : ''}`;
 }
 
 // El formato iCalendar pide líneas de hasta 75 bytes: las largas siguen en otra que empieza con un espacio.
@@ -1364,7 +1410,7 @@ function crearCalendario() {
     lineas.push(
       'BEGIN:VEVENT', `UID:${uid}@vencimientos`, `DTSTAMP:${ahora}`, `SEQUENCE:${Math.floor(Date.now() / 60000)}`,
       `DTSTART;VALUE=DATE:${compacta(it.fecha)}`, `DTEND;VALUE=DATE:${compacta(aISO(manana))}`, `SUMMARY:${titulo}`,
-      ...(REPETICIONES[it.repeticion] && !it.siguienteCreado ? [reglaRepeticion(it)] : []),
+      ...(repeticionSiguiente(it) && !it.siguienteCreado ? [reglaRepeticion(it)] : []),
       ...(it.notas ? [`DESCRIPTION:${escapar(it.notas)}`] : []),
       // Los avisos salen a las 9: el evento empieza a las 0.
       ...(dias > 0 ? alarma(`-PT${dias * 24 - 9}H`) : []), ...alarma('PT9H'),
@@ -1474,6 +1520,7 @@ $('#campo-tipo').addEventListener('change', () => {
   $('#campo-aviso').value = TIPOS[$('#campo-tipo').value].aviso;
   actualizarFormularioSegunTipo();
 });
+for (const id of ['repeticion', 'cuota', 'cuotas']) $(`#campo-${id}`).addEventListener('input', actualizarCuotas);
 $('#campo-pagado').addEventListener('change', (ev) => {
   if (ev.target.checked && !$('#campo-fecha-pago').value) $('#campo-fecha-pago').value = hoyISO();
   actualizarFormularioSegunTipo();
@@ -1561,8 +1608,7 @@ $('#gastos-monedas').addEventListener('click', (ev) => {
 });
 $('#form-presupuesto').addEventListener('submit', (ev) => {
   ev.preventDefault();
-  guardarPresupuesto({ [monedaGastos]: Number($('#campo-presupuesto').value) || 0, oculto: '' });
-  render();
+  cambiarPresupuesto(monedaGastos, Number($('#campo-presupuesto').value) || 0);
 });
 $('#btn-presupuesto-ocultar').addEventListener('click', () => {
   guardarPresupuesto({ oculto: hoyISO().slice(0, 7) });
@@ -1595,7 +1641,7 @@ revisarPeriodicamente();
 setInterval(revisarPeriodicamente, MINUTOS_ENTRE_REVISIONES * 60000);
 // Otra pestaña cambió los datos.
 window.addEventListener('storage', (ev) => {
-  if (ev.key !== CLAVE && ev.key !== null) return;
+  if (![CLAVE, CLAVE_PRESUPUESTO, null].includes(ev.key)) return;
   items = cargar();
   render();
 });

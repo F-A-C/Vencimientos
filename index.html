@@ -192,10 +192,15 @@
     <form id="formulario" method="dialog" class="formulario">
       <h2 id="dialogo-titulo">Nuevo vencimiento</h2>
       <input type="hidden" id="campo-id">
+      <input type="hidden" id="campo-empresa">
       <div class="factura">
         <button type="button" id="btn-factura" class="btn">📷 Completar con foto o PDF</button>
         <input type="file" id="archivo-factura" accept="image/*,application/pdf" hidden>
         <p id="factura-estado" role="status" hidden></p>
+        <div id="factura-existente" class="factura-existente" hidden>
+          <p id="factura-existente-texto"></p>
+          <button type="button" id="btn-factura-actualizar" class="btn btn-sm btn-primary">Actualizar ese</button>
+        </div>
         <p class="ayuda">Se lee en tu dispositivo: no se envía ni se guarda.</p>
       </div>
       <label>Tipo
@@ -225,6 +230,14 @@
             <span>días antes</span>
           </span>
         </label>
+      </div>
+      <div id="fila-cuotas" class="cuotas" hidden>
+        <span>Cuota (opcional)</span>
+        <span class="con-sufijo">
+          <input type="number" id="campo-cuota" min="1" max="999" step="1" placeholder="1" aria-label="Cuota actual">
+          <span>de</span>
+          <input type="number" id="campo-cuotas" min="1" max="999" step="1" placeholder="12" aria-label="Total de cuotas">
+        </span>
       </div>
       <label>Grupo (opcional)
         <input type="text" id="campo-categoria" list="lista-categorias" maxlength="40" placeholder="Ej: Casa, Auto, Mamá">
